@@ -1,21 +1,5 @@
 (function () {
-  if (typeof $response === "undefined" || !$response) {
-    if (typeof $request !== "undefined" && $request && $request.headers) {
-      const h = Object.assign({}, $request.headers);
-      for (const k of Object.keys(h)) {
-        const lk = k.toLowerCase();
-        if (lk === "accept-encoding" || lk === "available-dictionary" || lk === "x-zstd") {
-          delete h[k];
-        }
-      }
-      h["Accept-Encoding"] = "gzip";
-      $done({ headers: h });
-      return;
-    }
-    $done({});
-    return;
-  }
-  if (!$response.body) {
+  if (typeof $response === "undefined" || !$response || !$response.body) {
     $done({});
     return;
   }
@@ -29,6 +13,7 @@
 
   const ARG_KEYS = [
     "hide_home_icon_bar",
+    "tab_hide_shangou",
     "tab_hide_guobu",
     "tab_hide_double12",
     "tab_hide_fliggy",
@@ -87,144 +72,6 @@
   const url = ($request && $request.url) ? $request.url : "";
   const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
-
-  const b64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-  function b64ToUtf8(b64) {
-    const clean = b64.replace(/[^A-Za-z0-9+/=]/g, "");
-    const bytes = [];
-    for (let i = 0; i < clean.length; i += 4) {
-      const c1 = b64Chars.indexOf(clean[i]);
-      const c2 = b64Chars.indexOf(clean[i + 1]);
-      const c3 = clean[i + 2] === "=" ? -1 : b64Chars.indexOf(clean[i + 2]);
-      const c4 = clean[i + 3] === "=" ? -1 : b64Chars.indexOf(clean[i + 3]);
-      if (c1 < 0 || c2 < 0) break;
-      bytes.push((c1 << 2) | (c2 >> 4));
-      if (c3 >= 0) bytes.push(((c2 & 15) << 4) | (c3 >> 2));
-      if (c4 >= 0) bytes.push(((c3 & 3) << 6) | c4);
-    }
-    let out = "";
-    for (let i = 0; i < bytes.length; ) {
-      const b1 = bytes[i++];
-      if (b1 < 0x80) {
-        out += String.fromCharCode(b1);
-      } else if (b1 >= 0xc0 && b1 < 0xe0) {
-        const b2 = bytes[i++];
-        out += String.fromCharCode(((b1 & 0x1f) << 6) | (b2 & 0x3f));
-      } else if (b1 >= 0xe0 && b1 < 0xf0) {
-        const b2 = bytes[i++];
-        const b3 = bytes[i++];
-        out += String.fromCharCode(((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f));
-      } else {
-        const b2 = bytes[i++];
-        const b3 = bytes[i++];
-        const b4 = bytes[i++];
-        let cp = ((b1 & 0x07) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
-        cp -= 0x10000;
-        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
-      }
-    }
-    return out;
-  }
-
-  function utf8ToB64(str) {
-    const bytes = [];
-    for (let i = 0; i < str.length; i++) {
-      let c = str.charCodeAt(i);
-      if (c < 0x80) {
-        bytes.push(c);
-      } else if (c < 0x800) {
-        bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-      } else if (c >= 0xd800 && c <= 0xdbff) {
-        const c2 = str.charCodeAt(++i);
-        const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
-        bytes.push(
-          0xf0 | (cp >> 18),
-          0x80 | ((cp >> 12) & 0x3f),
-          0x80 | ((cp >> 6) & 0x3f),
-          0x80 | (cp & 0x3f)
-        );
-      } else {
-        bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-      }
-    }
-    let out = "";
-    for (let i = 0; i < bytes.length; i += 3) {
-      const b1 = bytes[i];
-      const has2 = i + 1 < bytes.length;
-      const has3 = i + 2 < bytes.length;
-      const b2 = has2 ? bytes[i + 1] : 0;
-      const b3 = has3 ? bytes[i + 2] : 0;
-      out += b64Chars[b1 >> 2];
-      out += b64Chars[((b1 & 3) << 4) | (b2 >> 4)];
-      out += has2 ? b64Chars[((b2 & 15) << 2) | (b3 >> 6)] : "=";
-      out += has3 ? b64Chars[b3 & 63] : "=";
-    }
-    return out;
-  }
-
-  if (lowerUrl.includes("/amdc/mobiledispatch")) {
-    try {
-      const trimmed = rawBody.trim();
-      const isRawJson = trimmed.startsWith("{");
-      const jsonText = isRawJson ? trimmed : b64ToUtf8(trimmed);
-      const root = JSON.parse(jsonText);
-      if (root && Array.isArray(root.dns)) {
-        const mitmHosts = new Set([
-          "acs.m.taobao.com",
-          "guide-acs.m.taobao.com",
-          "trade-acs.m.taobao.com",
-          "waimai-guide.ele.me",
-        ]);
-        let modified = false;
-        for (let i = 0; i < root.dns.length; i++) {
-          const item = root.dns[i];
-          const h = String((item && item.host) || "").toLowerCase();
-          if (mitmHosts.has(h)) {
-            item.safeAisles = "https";
-            if (Array.isArray(item.servers) && item.servers.length > 0) {
-              for (let s = 0; s < item.servers.length; s++) {
-                const srv = item.servers[s];
-                if (!srv || typeof srv !== "object") continue;
-                if (srv.proxies) delete srv.proxies;
-                if (Array.isArray(srv.channels)) {
-                  for (let c = 0; c < srv.channels.length; c++) {
-                    const ch = srv.channels[c];
-                    if (ch && typeof ch === "object") {
-                      ch.attributes = [
-                        { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
-                      ];
-                    }
-                  }
-                }
-              }
-            }
-            if (Array.isArray(item.aisles)) {
-              item.aisles = [
-                { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
-              ];
-            }
-            modified = true;
-          }
-        }
-        if (modified) {
-          const newJson = JSON.stringify(root);
-          const newBody = isRawJson ? newJson : utf8ToB64(newJson);
-          const newHeaders = Object.assign({}, $response.headers || {});
-          for (const hk of Object.keys(newHeaders)) {
-            const lhk = hk.toLowerCase();
-            if (lhk === "x-am-sign" || lhk === "use-as-dictionary" || lhk === "latest-dictionary" || lhk === "content-length") {
-              delete newHeaders[hk];
-            }
-          }
-          $done({ body: newBody, headers: newHeaders });
-          return;
-        }
-      }
-    } catch (_) {}
-    $done({});
-    return;
-  }
 
   function utf8ByteLength(str) {
     let bytes = 0;
@@ -286,7 +133,8 @@
     if (!tab || typeof tab !== "object") return false;
     const tid = String(tab.tabId || "").toLowerCase();
     const txt = String(tab.text || "").trim();
-    if (tid === "subscribe" || tid === "recommend" || tid === "eleme") return false;
+    if (tid === "subscribe" || tid === "recommend") return false;
+    if (CFG.tab_hide_shangou && (tid === "eleme" || txt.includes("闪购"))) return true;
     if (CFG.tab_hide_guobu && (tid === "zhengfubutie" || txt === "国补")) return true;
     if (CFG.tab_hide_double12 && (txt.includes("双12") || txt.includes("双11") || txt.includes("大促") || tid === "1000000100100614527")) return true;
     if (CFG.tab_hide_fliggy && (tid === "fliggy" || txt === "飞猪")) return true;
@@ -375,7 +223,10 @@
     const bc = String(sec.sectionBizCode || "").toLowerCase();
     if (bc === "categorytab" || bc === "dxsearchbar" || bc === "mainandsubseparator") return false;
 
+    const tplName = String((sec.template && sec.template.name) || "").toLowerCase();
+    if (tplName.includes("wind_vane") || tplName.includes("rank_card") || tplName.includes("feedback_collection")) return true;
     const s = collectText(sec, 1600);
+    if (s.includes("热销榜") && s.includes("好评榜")) return true;
     if (s.includes("你可能喜欢：") || s.includes("你可能喜欢:")) return true;
     if (bc.includes("ad_") || bc.includes("_ad") || bc.includes("brand_banner") || bc.includes("marketing_card")) return true;
     if (bc.startsWith("home_") && bc.includes("guess")) {
@@ -822,13 +673,17 @@
   }
 
   if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
-    if (rawBody.includes("recommend_orderlist") || rawBody.includes("recommend_collection") || rawBody.includes("recommend_cart")) {
+    if (rawBody.includes("recommend_orderlist") || rawBody.includes("recommend_orderdetail") ||
+        rawBody.includes("recommend_pay_success") || rawBody.includes("recommend_collection") ||
+        rawBody.includes("recommend_cart") || rawBody.includes("recommend_my_taobao")) {
       if (processSingleJson((root) => {
         if (!root || !root.data || !root.data.containers || typeof root.data.containers !== "object") return false;
         let changed = false;
         for (const ck of Object.keys(root.data.containers)) {
           const lck = ck.toLowerCase();
-          if (lck.includes("orderlist") || lck.includes("collection") || lck.includes("cart")) {
+          if (lck.includes("orderlist") || lck.includes("orderdetail") ||
+              lck.includes("pay_success") || lck.includes("collection") ||
+              lck.includes("cart") || lck.includes("my_taobao")) {
             const c = root.data.containers[ck];
             if (c && c.base) {
               c.base.sections = [];
@@ -919,6 +774,7 @@
   function purifyDetailJson(root) {
     if (!root || typeof root !== "object") return false;
     let changed = false;
+    let deletedSkuUsp = false;
     function stripDetailJunk(obj, depth) {
       if (!obj || depth > 10 || typeof obj !== "object") return;
       if (Array.isArray(obj)) {
@@ -941,11 +797,51 @@
         delete obj.detail3FloatView;
         changed = true;
       }
+      if ("skuNewUsp" in obj) {
+        delete obj.skuNewUsp;
+        deletedSkuUsp = true;
+        changed = true;
+      }
+      if (obj.type === "native$sku_v3_carousel_overlay" && obj.fields && Array.isArray(obj.fields.sellPoints) && obj.fields.sellPoints.length > 0) {
+        obj.fields.sellPoints = [];
+        changed = true;
+      }
       for (const k in obj) {
         if (obj[k] && typeof obj[k] === "object") stripDetailJunk(obj[k], depth + 1);
       }
     }
     stripDetailJunk(root, 0);
+    if (deletedSkuUsp && root.data && root.data.hierarchy && root.data.hierarchy.structure) {
+      root.data.hierarchy.structure = stripStructureKeys(root.data.hierarchy.structure, new Set(["skuNewUsp"]));
+    }
+    return changed;
+  }
+
+  function purifyNewBuyJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    const compMap = (d.data && typeof d.data === "object") ? d.data : null;
+    if (compMap) {
+      const removed = new Set();
+      for (const k of Object.keys(compMap)) {
+        const lk = k.toLowerCase();
+        const comp = compMap[k];
+        const tp = String((comp && comp.type) || "").toLowerCase();
+        if (lk === "uspcard" || lk === "usp" || lk === "skunewusp" || lk === "retrievebubble" ||
+            lk === "conditionsalecard" || lk.includes("conditionsalecard") ||
+            lk.includes("buyoneitemswindow") || lk.includes("buyonebusiness") ||
+            tp.includes("newbuy_carousel") || tp.includes("sku_v3_carousel_overlay") ||
+            tp.includes("close_retention_bubble") || tp.includes("tie_sale") || tp.includes("buyone")) {
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+        }
+      }
+      if (removed.size > 0 && d.hierarchy && d.hierarchy.structure) {
+        d.hierarchy.structure = stripStructureKeys(d.hierarchy.structure, removed);
+      }
+    }
     return changed;
   }
 
@@ -1086,7 +982,7 @@
   }
 
   if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
-    if (rawBody.includes("detail3FloatView") || rawBody.includes("DetailSP") || rawBody.includes("itemAddCartPopulation")) {
+    if (rawBody.includes("detail3FloatView") || rawBody.includes("DetailSP") || rawBody.includes("itemAddCartPopulation") || rawBody.includes("skuNewUsp")) {
       if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
         const out = handleSSEBody(rawBody, purifyDetailJson);
         if (out) { $done({ body: out }); return; }
@@ -1094,6 +990,14 @@
         if (processSingleJson(purifyDetailJson)) return;
       }
     }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.newbuy.data.adjust") ||
+      lowerUrl.includes("mtop.taobao.newbuy.data.build") ||
+      lowerUrl.includes("mtop.trade.order.build")) {
+    if (processSingleJson(purifyNewBuyJson)) return;
     $done({});
     return;
   }
