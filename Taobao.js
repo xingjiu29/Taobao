@@ -491,14 +491,27 @@
     }
 
     if (Array.isArray(d.hierarchy)) {
+      const nextHierarchy = [];
       for (let i = 0; i < d.hierarchy.length; i++) {
         const group = d.hierarchy[i];
         if (Array.isArray(group)) {
-          const before = group.length;
-          d.hierarchy[i] = group.filter((m) => !isBlockedMineModuleName(m));
-          if (d.hierarchy[i].length !== before) changed = true;
+          const filtered = group.filter((m) => {
+            const mn = typeof m === "string" ? m : ((m && (m.moduleName || m.name)) || "");
+            return !isBlockedMineModuleName(mn);
+          });
+          if (filtered.length !== group.length) changed = true;
+          if (filtered.length > 0) nextHierarchy.push(filtered);
+        } else {
+          const mn = typeof group === "string" ? group : ((group && (group.moduleName || group.name)) || "");
+          if (isBlockedMineModuleName(mn)) {
+            changed = true;
+          } else {
+            nextHierarchy.push(group);
+          }
         }
       }
+      if (nextHierarchy.length !== d.hierarchy.length) changed = true;
+      d.hierarchy = nextHierarchy;
     }
 
     if (d.hierarchyData && typeof d.hierarchyData === "object") {
@@ -522,7 +535,7 @@
           continue;
         }
 
-        if (lk === "headermodule" && mod && mod.fields && typeof mod.fields === "object") {
+        if ((lk === "headermodule" || lk.includes("benefitmodule")) && mod && mod.fields && typeof mod.fields === "object") {
           if (stripGuideBarsRecursive(mod.fields, 0)) changed = true;
           continue;
         }
