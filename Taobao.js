@@ -1,5 +1,21 @@
 (function () {
-  if (typeof $response === "undefined" || !$response || !$response.body) {
+  if (typeof $response === "undefined" || !$response) {
+    if (typeof $request !== "undefined" && $request && $request.headers) {
+      const h = Object.assign({}, $request.headers);
+      for (const k of Object.keys(h)) {
+        const lk = k.toLowerCase();
+        if (lk === "accept-encoding" || lk === "available-dictionary" || lk === "x-zstd") {
+          delete h[k];
+        }
+      }
+      h["Accept-Encoding"] = "gzip";
+      $done({ headers: h });
+      return;
+    }
+    $done({});
+    return;
+  }
+  if (!$response.body) {
     $done({});
     return;
   }
@@ -340,7 +356,7 @@
       for (const k in obj) {
         const lk = k.toLowerCase();
         if (lk === "displaytext" || lk === "defaultword" || lk === "placeholder" ||
-            lk === "showtext" || lk === "hint" || lk === "shadeword") {
+            lk === "showtext" || lk === "hint" || lk === "shadeword" || lk === "tagtext") {
           if (typeof obj[k] === "string" && obj[k].length > 0) {
             obj[k] = "";
             changed = true;
@@ -361,7 +377,11 @@
 
     const s = collectText(sec, 1600);
     if (s.includes("你可能喜欢：") || s.includes("你可能喜欢:")) return true;
-    if (bc.startsWith("home_") && bc.includes("guess")) return false;
+    if (bc.includes("ad_") || bc.includes("_ad") || bc.includes("brand_banner") || bc.includes("marketing_card")) return true;
+    if (bc.startsWith("home_") && bc.includes("guess")) {
+      if (s.includes("\"x_ad\":\"1\"") || (s.includes("TMALL") && !s.includes("¥") && !s.includes("￥") && !s.includes("已售"))) return true;
+      return false;
+    }
 
     if (CFG.hide_home_icon_bar && (bc.includes("icon_and_miniapp") || bc.includes("kingkong") || bc.includes("icon_slider"))) {
       return true;
@@ -802,13 +822,13 @@
   }
 
   if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
-    if (rawBody.includes("recommend_orderlist") || rawBody.includes("recommend_collection")) {
+    if (rawBody.includes("recommend_orderlist") || rawBody.includes("recommend_collection") || rawBody.includes("recommend_cart")) {
       if (processSingleJson((root) => {
         if (!root || !root.data || !root.data.containers || typeof root.data.containers !== "object") return false;
         let changed = false;
         for (const ck of Object.keys(root.data.containers)) {
           const lck = ck.toLowerCase();
-          if (lck.includes("orderlist") || lck.includes("collection")) {
+          if (lck.includes("orderlist") || lck.includes("collection") || lck.includes("cart")) {
             const c = root.data.containers[ck];
             if (c && c.base) {
               c.base.sections = [];
@@ -899,10 +919,22 @@
   function purifyDetailJson(root) {
     if (!root || typeof root !== "object") return false;
     let changed = false;
-    function stripFloat(obj, depth) {
-      if (!obj || depth > 9 || typeof obj !== "object") return;
+    function stripDetailJunk(obj, depth) {
+      if (!obj || depth > 10 || typeof obj !== "object") return;
       if (Array.isArray(obj)) {
-        for (let i = 0; i < obj.length; i++) stripFloat(obj[i], depth + 1);
+        for (let i = obj.length - 1; i >= 0; i--) {
+          const el = obj[i];
+          if (el && typeof el === "object") {
+            if (el.type === "itemAddCartPopulation" ||
+                (el.actionParams && el.actionParams.selectData && el.actionParams.selectData.exParams &&
+                 el.actionParams.selectData.exParams.bizChannel === "DetailSP")) {
+              obj.splice(i, 1);
+              changed = true;
+              continue;
+            }
+            stripDetailJunk(el, depth + 1);
+          }
+        }
         return;
       }
       if ("detail3FloatView" in obj) {
@@ -910,10 +942,32 @@
         changed = true;
       }
       for (const k in obj) {
-        if (obj[k] && typeof obj[k] === "object") stripFloat(obj[k], depth + 1);
+        if (obj[k] && typeof obj[k] === "object") stripDetailJunk(obj[k], depth + 1);
       }
     }
-    stripFloat(root, 0);
+    stripDetailJunk(root, 0);
+    return changed;
+  }
+
+  function cleanFlashBuySearch(obj, depth) {
+    if (!obj || depth > 7 || typeof obj !== "object") return false;
+    let changed = false;
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        if (cleanFlashBuySearch(obj[i], depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    if (typeof obj.searchText === "string" && typeof obj.showText === "string" && obj.showText.length > 0) {
+      obj.searchText = "";
+      obj.showText = "";
+      changed = true;
+    }
+    for (const k in obj) {
+      if (obj[k] && typeof obj[k] === "object") {
+        if (cleanFlashBuySearch(obj[k], depth + 1)) changed = true;
+      }
+    }
     return changed;
   }
 
@@ -926,10 +980,15 @@
       const removed = new Set();
       for (const k of Object.keys(compMap)) {
         const lk = k.toLowerCase();
-        if (lk === "miniapp_xsd_kingkong_new" || lk.includes("kingkong") || lk.includes("header") || lk.includes("search") || lk.includes("filter") || lk.includes("tab")) continue;
+        if (lk.includes("search") || lk.includes("header")) {
+          if (cleanFlashBuySearch(compMap[k], 0)) changed = true;
+          continue;
+        }
+        if (lk === "miniapp_xsd_kingkong_new" || lk.includes("kingkong") || lk.includes("filter") || lk.includes("tab")) continue;
         if (lk === "frontend_float_template" || lk === "miniapp_xsd_super_subsidy_new" ||
             lk === "channel_banner_scene" || lk.includes("float_template") ||
-            lk.includes("super_subsidy") || lk.includes("lowprice") || lk.includes("low_price")) {
+            lk.includes("super_subsidy") || lk.includes("lowprice") || lk.includes("low_price") ||
+            lk.includes("popup") || lk.includes("pop_banner") || (lk.includes("banner") && !lk.includes("shop"))) {
           delete compMap[k];
           removed.add(k);
           changed = true;
@@ -949,7 +1008,8 @@
         const txt = collectText(compMap[k], 700);
         if (txt.includes("起送") && txt.includes("月售")) continue;
         if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
-            txt.includes("超低价精选") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
+            txt.includes("超低价精选") || txt.includes("换季感冒") || txt.includes("流感发烧") ||
+            txt.includes("领流感守护券") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
           delete compMap[k];
           removed.add(k);
           changed = true;
@@ -965,7 +1025,8 @@
         const txt = collectText(sec, 600);
         if (txt.includes("起送") && txt.includes("月售")) return true;
         if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
-            txt.includes("超低价精选") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
+            txt.includes("超低价精选") || txt.includes("换季感冒") || txt.includes("流感发烧") ||
+            (txt.includes("爆品团") && txt.includes("免凑单"))) {
           return false;
         }
         return true;
@@ -1025,7 +1086,7 @@
   }
 
   if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
-    if (rawBody.includes("detail3FloatView")) {
+    if (rawBody.includes("detail3FloatView") || rawBody.includes("DetailSP") || rawBody.includes("itemAddCartPopulation")) {
       if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
         const out = handleSSEBody(rawBody, purifyDetailJson);
         if (out) { $done({ body: out }); return; }
