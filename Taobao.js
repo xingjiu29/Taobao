@@ -11,26 +11,63 @@
     return s === "true" || s === "1" || s === "yes" || s === "on";
   };
 
-  function parseHideIconBar() {
-    if (typeof $argument === "undefined" || $argument === null) return true;
-    if (Array.isArray($argument)) return toBool($argument[0], true);
-    if (typeof $argument === "object") return toBool($argument.hide_home_icon_bar, true);
+  const ARG_KEYS = [
+    "hide_home_icon_bar",
+    "tab_hide_guobu",
+    "tab_hide_double12",
+    "tab_hide_fliggy",
+    "tab_hide_chuanda",
+    "tab_hide_jujia",
+    "tab_hide_meishi",
+    "tab_hide_shuma",
+    "tab_hide_xinpin",
+    "tab_hide_yundong",
+    "tab_hide_meizhuang",
+    "tab_hide_huwai",
+    "tab_hide_muying",
+  ];
+
+  function parseArgs() {
+    const cfg = {};
+    for (const k of ARG_KEYS) cfg[k] = true;
+    if (typeof $argument === "undefined" || $argument === null) return cfg;
+    if (Array.isArray($argument)) {
+      for (let i = 0; i < ARG_KEYS.length && i < $argument.length; i++) {
+        cfg[ARG_KEYS[i]] = toBool($argument[i], true);
+      }
+      return cfg;
+    }
+    if (typeof $argument === "object") {
+      for (const k of ARG_KEYS) {
+        if (k in $argument) cfg[k] = toBool($argument[k], true);
+      }
+      return cfg;
+    }
     if (typeof $argument === "string") {
       const trimmed = $argument.trim();
       if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-        const first = trimmed.slice(1, -1).split(",")[0];
-        return toBool(first ? first.trim().replace(/^["']|["']$/g, "") : "", true);
+        const parts = trimmed.slice(1, -1).split(",");
+        for (let i = 0; i < ARG_KEYS.length && i < parts.length; i++) {
+          cfg[ARG_KEYS[i]] = toBool(parts[i].trim().replace(/^["']|["']$/g, ""), true);
+        }
+        return cfg;
       }
       if (trimmed.includes("=")) {
-        const m = trimmed.match(/hide_home_icon_bar=([^&]+)/);
-        if (m) return toBool(m[1], true);
+        for (const pair of trimmed.split("&")) {
+          const idx = pair.indexOf("=");
+          if (idx > 0) {
+            const k = decodeURIComponent(pair.slice(0, idx).trim());
+            const v = decodeURIComponent(pair.slice(idx + 1).trim());
+            if (k in cfg) cfg[k] = toBool(v, true);
+          }
+        }
+        return cfg;
       }
-      return toBool(trimmed, true);
     }
-    return true;
+    return cfg;
   }
 
-  const hideHomeIconBar = parseHideIconBar();
+  const CFG = parseArgs();
   const url = ($request && $request.url) ? $request.url : "";
   const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
@@ -121,6 +158,7 @@
           "acs.m.taobao.com",
           "guide-acs.m.taobao.com",
           "trade-acs.m.taobao.com",
+          "waimai-guide.ele.me",
         ]);
         const before = root.dns.length;
         root.dns = root.dns.filter((item) => {
@@ -202,6 +240,49 @@
     return node;
   }
 
+  function shouldHideCategoryTab(tab) {
+    if (!tab || typeof tab !== "object") return false;
+    const tid = String(tab.tabId || "").toLowerCase();
+    const txt = String(tab.text || "").trim();
+    if (tid === "subscribe" || tid === "recommend" || tid === "eleme") return false;
+    if (CFG.tab_hide_guobu && (tid === "zhengfubutie" || txt === "国补")) return true;
+    if (CFG.tab_hide_double12 && (txt.includes("双12") || txt.includes("双11") || txt.includes("大促") || tid === "1000000100100614527")) return true;
+    if (CFG.tab_hide_fliggy && (tid === "fliggy" || txt === "飞猪")) return true;
+    if (CFG.tab_hide_chuanda && (tid === "pindao_0005" || txt === "穿搭")) return true;
+    if (CFG.tab_hide_jujia && (tid === "pindao_0002" || txt === "居家")) return true;
+    if (CFG.tab_hide_meishi && (tid === "pindao_meishi" || txt === "美食")) return true;
+    if (CFG.tab_hide_shuma && (tid === "pindao_0010" || txt === "数码")) return true;
+    if (CFG.tab_hide_xinpin && (tid === "newarrival" || txt === "新品")) return true;
+    if (CFG.tab_hide_yundong && (tid === "pindao_0004" || txt === "运动")) return true;
+    if (CFG.tab_hide_meizhuang && (tid === "pindao_0006" || txt === "美妆")) return true;
+    if (CFG.tab_hide_huwai && (tid === "pindao_0003" || txt === "户外")) return true;
+    if (CFG.tab_hide_muying && (tid === "pindao_0007" || txt === "母婴")) return true;
+    return false;
+  }
+
+  function cleanCategoryTab(sec) {
+    if (!sec || !sec.content || !sec.content.tabs || typeof sec.content.tabs !== "object") return false;
+    const tabs = sec.content.tabs;
+    const keys = Object.keys(tabs).sort((a, b) => Number(a) - Number(b));
+    const kept = [];
+    let removed = false;
+    for (const k of keys) {
+      const tb = tabs[k];
+      if (shouldHideCategoryTab(tb)) {
+        removed = true;
+      } else {
+        kept.push(tb);
+      }
+    }
+    if (!removed) return false;
+    const nextTabs = {};
+    for (let i = 0; i < kept.length; i++) {
+      nextTabs[String(i)] = kept[i];
+    }
+    sec.content.tabs = nextTabs;
+    return true;
+  }
+
   function cleanDXSearchBar(sec) {
     if (!sec || typeof sec !== "object") return false;
     let changed = false;
@@ -260,7 +341,7 @@
     if (bc.startsWith("home_") && bc.includes("guess")) return false;
     if (bc === "categorytab" || bc === "dxsearchbar" || bc === "mainandsubseparator") return false;
 
-    if (hideHomeIconBar && (bc.includes("icon_and_miniapp") || bc.includes("kingkong") || bc.includes("icon_slider"))) {
+    if (CFG.hide_home_icon_bar && (bc.includes("icon_and_miniapp") || bc.includes("kingkong") || bc.includes("icon_slider"))) {
       return true;
     }
     if (bc.includes("recommend_gongge") || bc.includes("gongge_uone") || bc.includes("gongge") ||
@@ -319,6 +400,11 @@
           for (let i = 0; i < b.sections.length; i++) {
             const sec = b.sections[i];
             const bc = String((sec && sec.sectionBizCode) || "").toLowerCase();
+            if (bc === "categorytab") {
+              if (cleanCategoryTab(sec)) changed = true;
+              next.push(sec);
+              continue;
+            }
             if (bc === "dxsearchbar" || bc.includes("searchbar")) {
               if (cleanDXSearchBar(sec)) changed = true;
               next.push(sec);
@@ -367,6 +453,32 @@
     );
   }
 
+  function stripGuideBarsRecursive(obj, depth) {
+    if (!obj || depth > 6 || typeof obj !== "object") return false;
+    let changed = false;
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        if (stripGuideBarsRecursive(obj[i], depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    for (const k of Object.keys(obj)) {
+      const lk = k.toLowerCase();
+      if (lk === "guidebars" || lk === "topguide" || lk === "bottomguide" || lk === "guidebar" || lk === "noticebar") {
+        if (Array.isArray(obj[k]) && obj[k].length > 0) {
+          obj[k] = [];
+          changed = true;
+        } else if (obj[k] && !Array.isArray(obj[k])) {
+          delete obj[k];
+          changed = true;
+        }
+      } else if (typeof obj[k] === "object") {
+        if (stripGuideBarsRecursive(obj[k], depth + 1)) changed = true;
+      }
+    }
+    return changed;
+  }
+
   function purifyMineJson(root) {
     if (!root || !root.data || typeof root.data !== "object") return false;
     let changed = false;
@@ -411,46 +523,7 @@
         }
 
         if (lk === "headermodule" && mod && mod.fields && typeof mod.fields === "object") {
-          const f = mod.fields;
-          if (f.benefit && typeof f.benefit === "object") {
-            const b = f.benefit;
-            if (b.equityBarData && typeof b.equityBarData === "object") {
-              const eb = b.equityBarData;
-              if (eb.topGuide) { delete eb.topGuide; changed = true; }
-              if (eb.bottomGuide) { delete eb.bottomGuide; changed = true; }
-              if (eb.guideBar) { delete eb.guideBar; changed = true; }
-              if (eb.noticeBar) { delete eb.noticeBar; changed = true; }
-              if (eb.tips) { delete eb.tips; changed = true; }
-            }
-            for (const bk of Object.keys(b)) {
-              const bv = b[bk];
-              if (!bv || typeof bv !== "object") continue;
-              const bt = collectText(bv, 600);
-              if (bt.includes("消费券待使用") || (bt.includes("消费券") && bt.includes("去使用")) || bt.includes("仅剩")) {
-                if (bk === "equityBarData") {
-                  for (const ebk of Object.keys(bv)) {
-                    const ebt = collectText(bv[ebk], 400);
-                    if (ebt.includes("消费券") || ebt.includes("去使用") || ebt.includes("仅剩")) {
-                      delete bv[ebk];
-                      changed = true;
-                    }
-                  }
-                } else {
-                  delete b[bk];
-                  changed = true;
-                }
-              }
-            }
-          }
-          for (const fk of Object.keys(f)) {
-            const lfk = fk.toLowerCase();
-            if (lfk === "benefit" || lfk === "userinfo" || lfk === "topbar" || lfk === "avatar" || lfk === "header") continue;
-            const ft = collectText(f[fk], 500);
-            if (ft.includes("消费券待使用") || (ft.includes("消费券") && ft.includes("去使用"))) {
-              delete f[fk];
-              changed = true;
-            }
-          }
+          if (stripGuideBarsRecursive(mod.fields, 0)) changed = true;
           continue;
         }
 
@@ -458,6 +531,7 @@
         if (txt.includes("我的订单") || txt.includes("待付款") || txt.includes("待收货")) continue;
         if (txt.includes("快递") && txt.includes("收藏") && txt.includes("足迹")) continue;
         if (txt.includes("游戏中心") || txt.includes("试用领取") || txt.includes("天天领现金") ||
+            txt.includes("芭芭农场") || txt.includes("成就中心") || txt.includes("领券中心") ||
             txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("去领取") ||
             txt.includes("猜你喜欢") || txt.includes("社区广场")) {
           delete hd[k];
@@ -481,6 +555,7 @@
         if (lk.includes("order") || lk.includes("header") || lk.includes("user") || lk.includes("tool")) continue;
         const txt = collectText(d.data[k], 700);
         if (isBlockedMineModuleName(k) || txt.includes("游戏中心") || txt.includes("试用领取") ||
+            txt.includes("芭芭农场") || txt.includes("领券中心") ||
             txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("消费券待使用") ||
             txt.includes("猜你喜欢") || txt.includes("社区广场")) {
           delete d.data[k];
@@ -500,6 +575,17 @@
     if (!root || !root.data || typeof root.data !== "object") return false;
     let changed = false;
     const d = root.data;
+    if (d.global && d.global.controlParas && typeof d.global.controlParas === "object") {
+      const cp = d.global.controlParas;
+      if (cp.recomm && cp.recomm.num !== 0) {
+        cp.recomm.num = 0;
+        changed = true;
+      }
+      if (cp.itemRecommendUrl) {
+        cp.itemRecommendUrl = "";
+        changed = true;
+      }
+    }
     const compMap = (d.data && typeof d.data === "object") ? d.data : null;
     if (compMap) {
       const removed = new Set();
@@ -596,6 +682,18 @@
   if (lowerUrl.includes("mtop.taobao.wireless.home.awesome.recommend")) {
     try {
       const root = JSON.parse(rawBody);
+      if (root && root.data && root.data.containers && typeof root.data.containers === "object") {
+        for (const ck in root.data.containers) {
+          const c = root.data.containers[ck];
+          if (c && c.base) {
+            c.base.sections = [];
+            if (c.base.pageParams) c.base.pageParams.isLastPage = "y";
+          }
+          if (c && c.delta) c.delta.sections = [];
+        }
+        $done({ body: JSON.stringify(root) });
+        return;
+      }
       if (root && typeof root === "object") {
         root.data = {};
         $done({ body: JSON.stringify(root) });
