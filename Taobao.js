@@ -4,7 +4,6 @@
     return;
   }
 
-  // 解析 Loon [Argument] 开关参数（默认全开）
   const arg = typeof $argument === "object" && $argument ? $argument : {};
   const toBool = (v, def = true) => {
     if (v === undefined || v === null || v === "") return def;
@@ -25,7 +24,6 @@
   const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
 
-  // 提取节点文本（有上限保护，保证毫秒级完成不超时）
   function collectText(node, limit = 1200) {
     let out = "";
     function walk(obj, depth) {
@@ -50,7 +48,6 @@
     return out;
   }
 
-  // 删除 Ultron hierarchy.structure 中被移除的 key
   function stripStructureKeys(node, removedSet) {
     if (!node || removedSet.size === 0) return node;
     if (Array.isArray(node)) {
@@ -69,16 +66,13 @@
     return node;
   }
 
-  // ==================== 1. 首页净化 ====================
   function isHomeJunkSection(sec) {
     if (!sec || typeof sec !== "object") return false;
     const s = collectText(sec, 1500);
     const ls = s.toLowerCase();
-    // 绝对保护真实商品瀑布流卡片（含已售/人付款/人收货）
     if (s.includes("已售") || s.includes("人付款") || s.includes("人收货")) {
       return false;
     }
-    // 1.1 首页「淘宝直播 / 直播有好价 / 淘宝秒杀 / 抢5元红包」宫格卡片
     if (cfg.hideHomeLiveSeckill) {
       if ((s.includes("淘宝直播") && s.includes("淘宝秒杀")) ||
           (s.includes("直播有好价") && s.includes("抢5元红包")) ||
@@ -87,7 +81,6 @@
         return true;
       }
     }
-    // 1.2 首页「¥172 立即使用」横幅条 & 底部「3张共172元消费券,仅剩... 去使用」悬浮条 & 弹窗节点
     if (cfg.hideHomeCouponBar) {
       if ((s.includes("消费券") && (s.includes("去使用") || s.includes("立即使用") || s.includes("仅剩") || s.includes("待使用"))) ||
           (s.includes("立即使用") && (s.includes("¥") || s.includes("￥"))) ||
@@ -112,7 +105,6 @@
         if (typeof node[k] === "string") node[k] = "";
       } else if ((lk.includes("searchbar") || lk.includes("searchbox") || lk.includes("shade")) &&
                  Array.isArray(node[k])) {
-        // 清空搜索框轮播热词数组
         node[k] = [];
       } else if (typeof node[k] === "object") {
         cleanHomeSearchBar(node[k], depth + 1);
@@ -136,7 +128,6 @@
         }
         return out;
       }
-      // 清理搜索框滚动热词
       if (cfg.hideHomeSearchWord) {
         for (const k in obj) {
           const lk = k.toLowerCase();
@@ -146,7 +137,6 @@
           }
         }
       }
-      // 清空底部悬浮消费券/弹窗外挂字段
       if (cfg.hideHomeCouponBar) {
         for (const k of ["pop", "pops", "popData", "floatBar", "bottomBar", "couponFloat", "poplayer", "overlays"]) {
           if (obj[k]) {
@@ -158,7 +148,6 @@
           }
         }
       }
-      // 支持 Ultron 协议（data + hierarchy.structure）
       if (obj.data && typeof obj.data === "object" && obj.hierarchy && obj.hierarchy.structure) {
         const removed = new Set();
         for (const k in obj.data) {
@@ -182,7 +171,6 @@
     return changed;
   }
 
-  // ==================== 2. 我的淘宝（Mclaren）净化 ====================
   function isMineProtected(s) {
     return (
       s.includes("我的订单") || s.includes("待付款") || s.includes("待发货") ||
@@ -196,24 +184,20 @@
     if (!card || typeof card !== "object") return false;
     const s = collectText(card, 1400);
     const lk = keyName.toLowerCase();
-    // 1. 资产栏底部的「3.05元红包待使用, 08:00:05后失效 去使用」提示条（先单独判断，防止被保护区误保）
     if ((s.includes("红包待使用") || s.includes("后失效")) && s.includes("去使用") && !s.includes("我的订单")) {
       return true;
     }
     if (isMineProtected(s)) return false;
-    // 2. 「芭芭农场 / 领淘金币 / 红包签到 / 游戏中心 / 连连消」娱乐工具栏
     if (s.includes("芭芭农场") || s.includes("红包签到") || s.includes("连连消") ||
         (s.includes("领淘金币") && s.includes("游戏中心")) ||
         lk.includes("game") || lk.includes("farm") || lk.includes("entertain")) {
       return true;
     }
-    // 3. 「双12 领券中心」（¥125消费券 / ¥15鲜食加补券 / ¥200苹果加补券 / ¥50店铺优惠券）
     if (s.includes("领券中心") || s.includes("鲜食加补券") || s.includes("苹果加补券") ||
         (s.includes("消费券") && s.includes("店铺优惠券") && s.includes("去领取")) ||
         lk.includes("couponcenter") || lk.includes("coupon_center") || lk.includes("voucher_center")) {
       return true;
     }
-    // 4. 底部「猜你喜欢 / 社区广场」瀑布流及 Tab 容器
     if (s.includes("猜你喜欢") || s.includes("社区广场") ||
         lk.includes("recommend") || lk.includes("guess") || lk.includes("waterfall") || lk.includes("community")) {
       return true;
@@ -238,7 +222,6 @@
         }
         return out;
       }
-      // 精准剔除资产卡片内嵌的「3.05元红包待使用, ...后失效 去使用」子提示条
       for (const k in obj) {
         const v = obj[k];
         if (v && typeof v === "object" && !Array.isArray(v)) {
@@ -251,7 +234,6 @@
           }
         }
       }
-      // 支持 Ultron 协议（data + hierarchy.structure）
       if (obj.data && typeof obj.data === "object" && obj.hierarchy && obj.hierarchy.structure) {
         const removed = new Set();
         for (const k in obj.data) {
@@ -275,7 +257,6 @@
     return changed;
   }
 
-  // ==================== 3. 搜索页 / 购物车 / 猜你喜欢净化 ====================
   function purifyCartBagJson(root) {
     if (!cfg.hideCartFeed) return false;
     let changed = false;
@@ -315,7 +296,6 @@
       }
       if (cfg.hideSearchDiscover && root.data && typeof root.data === "object") {
         const d = root.data;
-        // 保留「历史搜索」，清空「猜你想搜」与所有榜单/发现模块
         for (const k in d) {
           const lk = k.toLowerCase();
           if (lk.includes("history")) continue;
@@ -342,9 +322,7 @@
       return changed;
     }
 
-    // 购物车 / 我的淘宝 底部猜你喜欢独立推荐接口
     if ((cfg.hideCartFeed || cfg.hideMineClean) && lowerUrl.includes("relationrecommend")) {
-      // 排除明确属于搜索结果页的推荐（如有），仅清空猜你喜欢/购物车/我的页推荐流
       if (!lowerUrl.includes("home.newface")) {
         root.data = {};
         changed = true;
@@ -367,7 +345,6 @@
     return purifyRecommendOrSearchJson(obj);
   }
 
-  // 1) 优先按标准 JSON 解析
   try {
     const obj = JSON.parse(rawBody);
     if (processSingleJsonObject(obj)) {
@@ -377,7 +354,6 @@
     $done({});
     return;
   } catch (e) {
-    // 2) 兼容淘宝 .stream 分段流式响应（多段 JSON 拼接 / multipart boundary）
     let modified = false;
     const updated = rawBody.replace(/(\{"api":"mtop\.[^]*?"v":"[^"]+"\})/g, (match) => {
       try {
