@@ -35,6 +35,30 @@
   const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
 
+  if (lowerUrl.includes("/amdc/mobiledispatch")) {
+    try {
+      const root = JSON.parse(rawBody);
+      if (root && Array.isArray(root.dns)) {
+        const mitmHosts = new Set([
+          "acs.m.taobao.com",
+          "guide-acs.m.taobao.com",
+          "trade-acs.m.taobao.com",
+        ]);
+        const before = root.dns.length;
+        root.dns = root.dns.filter((item) => {
+          const h = String((item && item.host) || "").toLowerCase();
+          return !mitmHosts.has(h);
+        });
+        if (root.dns.length !== before) {
+          $done({ body: JSON.stringify(root) });
+          return;
+        }
+      }
+    } catch (_) {}
+    $done({});
+    return;
+  }
+
   function utf8ByteLength(str) {
     let bytes = 0;
     for (let i = 0; i < str.length; i++) {
@@ -272,277 +296,258 @@
         const group = d.hierarchy[i];
         if (Array.isArray(group)) {
           const before = group.length;
-          d.hierarchy[i] = group.filter((m) => {
-            if (!m || typeof m !== "object") return true;
-            const mn = m.moduleName || m.name || m.id || "";
-            return !isBlockedMineModuleName(mn);
-          });
+          d.hierarchy[i] = group.filter((m) => !isBlockedMineModuleName(m));
           if (d.hierarchy[i].length !== before) changed = true;
-        } else if (group && typeof group === "object") {
-          const mn = group.moduleName || group.name || group.id || "";
-          if (isBlockedMineModuleName(mn)) {
-            d.hierarchy[i] = null;
-            changed = true;
-          }
         }
       }
-      d.hierarchy = d.hierarchy.filter((g) => g !== null && !(Array.isArray(g) && g.length === 0));
     }
 
-    function walkMine(obj, depth) {
-      if (!obj || depth > 10 || typeof obj !== "object") return obj;
-      if (Array.isArray(obj)) {
-        const out = [];
-        for (let i = 0; i < obj.length; i++) {
-          const it = obj[i];
-          if (it && typeof it === "object" && !Array.isArray(it)) {
-            const bt = String(it.bizType || "").toLowerCase();
-            const ce = String(it.clickEventName || "").toLowerCase();
-            const et = String(it.endText || "");
-            const mn = String(it.moduleName || it.name || "");
-            if (isBlockedMineModuleName(mn) ||
-                bt === "latourbenefit" ||
-                ce.startsWith("openbenefitbar") ||
-                et.includes("消费券待使用") ||
-                et.includes("红包待使用")) {
-              changed = true;
-              continue;
-            }
-          }
-          out.push(walkMine(it, depth + 1));
-        }
-        return out;
-      }
-      for (const k in obj) {
-        if (k === "basementTip") {
-          if (obj[k] && obj[k].fields && obj[k].fields.nativeBasementData && Array.isArray(obj[k].fields.nativeBasementData.dataList)) {
-            obj[k].fields.nativeBasementData.dataList = [];
-            changed = true;
-          } else {
-            delete obj[k];
-            changed = true;
-          }
-          continue;
-        }
-        if (isBlockedMineModuleName(k)) {
-          delete obj[k];
+    if (d.hierarchyData && typeof d.hierarchyData === "object") {
+      const hd = d.hierarchyData;
+
+      if (hd.basementTip && hd.basementTip.fields && hd.basementTip.fields.nativeBasementData) {
+        const nbd = hd.basementTip.fields.nativeBasementData;
+        if (Array.isArray(nbd.dataList) && nbd.dataList.length > 0) {
+          nbd.dataList = [];
           changed = true;
-          continue;
         }
-        const v = obj[k];
-        if (v && typeof v === "object" && !Array.isArray(v)) {
-          const bt = String(v.bizType || "").toLowerCase();
-          const ce = String(v.clickEventName || "").toLowerCase();
-          const et = String(v.endText || "");
-          if (bt === "latourbenefit" ||
-              ce.startsWith("openbenefitbar") ||
-              et.includes("消费券待使用") ||
-              et.includes("红包待使用")) {
-            delete obj[k];
-            changed = true;
-            continue;
-          }
-        }
-        obj[k] = walkMine(v, depth + 1);
       }
-      return obj;
-    }
-    walkMine(d, 0);
-    return changed;
-  }
 
-  function purifyCartBagJson(root) {
-    if (!root || typeof root !== "object") return false;
-    let changed = false;
-
-    function isCartCouponComponent(v, keyName) {
-      if (!v || typeof v !== "object") return false;
-      const lk = String(keyName || "").toLowerCase();
-      if (lk.includes("item_") || lk.includes("shop_") || lk.includes("bundle_") || lk.includes("submit") || lk.includes("footer")) {
-        return false;
-      }
-      const s = collectText(v, 500);
-      return (
-        s.includes("家电数码券待领取") ||
-        s.includes("消费券待使用") ||
-        s.includes("消费券待领取") ||
-        s.includes("待领优惠券") ||
-        (s.includes("领950元") && s.includes("待领取"))
-      );
-    }
-
-    function walk(obj, depth) {
-      if (!obj || depth > 10 || typeof obj !== "object") return obj;
-      if (Array.isArray(obj)) {
-        return obj.map((el) => walk(el, depth + 1));
-      }
-      if (obj.data && typeof obj.data === "object" && obj.hierarchy && obj.hierarchy.structure) {
-        const removed = new Set();
-        for (const k in obj.data) {
-          const lk = k.toLowerCase();
-          if (lk.includes("recommend") || lk.includes("guessyoulike") || lk.includes("waterfall") ||
-              isCartCouponComponent(obj.data[k], k)) {
-            removed.add(k);
-            delete obj.data[k];
-            changed = true;
-          }
-        }
-        if (removed.size > 0) {
-          obj.hierarchy = stripStructureKeys(obj.hierarchy, removed);
-        }
-      }
-      for (const k in obj) {
-        if (k === "hierarchy") continue;
+      for (const k of Object.keys(hd)) {
         const lk = k.toLowerCase();
-        if (lk.includes("recommend") || lk.includes("guessyoulike") || lk.includes("waterfall")) {
-          delete obj[k];
+        const mod = hd[k];
+
+        if (isBlockedMineModuleName(k)) {
+          delete hd[k];
           changed = true;
           continue;
         }
-        if (isCartCouponComponent(obj[k], k)) {
-          if (obj[k].fields && typeof obj[k].fields === "object") {
-            obj[k].fields.visible = false;
+
+        if (lk === "headermodule" && mod && mod.fields && typeof mod.fields === "object") {
+          const f = mod.fields;
+          if (f.benefit && typeof f.benefit === "object") {
+            const b = f.benefit;
+            if (b.equityBarData && typeof b.equityBarData === "object") {
+              const eb = b.equityBarData;
+              if (eb.topGuide) { delete eb.topGuide; changed = true; }
+              if (eb.bottomGuide) { delete eb.bottomGuide; changed = true; }
+              if (eb.guideBar) { delete eb.guideBar; changed = true; }
+              if (eb.noticeBar) { delete eb.noticeBar; changed = true; }
+              if (eb.tips) { delete eb.tips; changed = true; }
+            }
+            for (const bk of Object.keys(b)) {
+              const bv = b[bk];
+              if (!bv || typeof bv !== "object") continue;
+              const bt = collectText(bv, 600);
+              if (bt.includes("消费券待使用") || (bt.includes("消费券") && bt.includes("去使用")) || bt.includes("仅剩")) {
+                if (bk === "equityBarData") {
+                  for (const ebk of Object.keys(bv)) {
+                    const ebt = collectText(bv[ebk], 400);
+                    if (ebt.includes("消费券") || ebt.includes("去使用") || ebt.includes("仅剩")) {
+                      delete bv[ebk];
+                      changed = true;
+                    }
+                  }
+                } else {
+                  delete b[bk];
+                  changed = true;
+                }
+              }
+            }
           }
-          delete obj[k];
-          changed = true;
-          continue;
-        }
-        obj[k] = walk(obj[k], depth + 1);
-      }
-      return obj;
-    }
-    walk(root, 0);
-    return changed;
-  }
-
-  function purifyRecommendOrSearchJson(root) {
-    let changed = false;
-    const fullText = collectText(root, 2000);
-    const isSearchDiscover =
-      fullText.includes("猜你想搜") || fullText.includes("会买的人都在看") ||
-      fullText.includes("好评榜") || fullText.includes("店铺榜") ||
-      fullText.includes("热卖榜") || fullText.includes("回购榜") ||
-      lowerUrl.includes("wsearch.commonapi") || lowerUrl.includes("wsearch.suggest");
-
-    if (isSearchDiscover) {
-      if (cleanDXSearchBar(root)) changed = true;
-      if (root.data && typeof root.data === "object") {
-        const d = root.data;
-        for (const k in d) {
-          const lk = k.toLowerCase();
-          if (lk.includes("history")) continue;
-          const v = d[k];
-          const txt = collectText(v, 500);
-          if (txt.includes("猜你想搜") || txt.includes("会买的人都在看") ||
-              txt.includes("好评榜") || txt.includes("店铺榜") ||
-              txt.includes("热卖榜") || txt.includes("回购榜") ||
-              lk.includes("hot") || lk.includes("rank") || lk.includes("discover") ||
-              lk.includes("guess") || lk.includes("find") || lk.includes("tab") || lk.includes("result")) {
-            if (Array.isArray(v)) {
-              d[k] = v.filter((it) => {
-                const itTxt = collectText(it, 300);
-                return itTxt.includes("历史搜索") || itTxt.includes("搜索历史");
-              });
-              changed = true;
-            } else if (v && typeof v === "object" && !txt.includes("历史搜索")) {
-              d[k] = {};
+          for (const fk of Object.keys(f)) {
+            const lfk = fk.toLowerCase();
+            if (lfk === "benefit" || lfk === "userinfo" || lfk === "topbar" || lfk === "avatar" || lfk === "header") continue;
+            const ft = collectText(f[fk], 500);
+            if (ft.includes("消费券待使用") || (ft.includes("消费券") && ft.includes("去使用"))) {
+              delete f[fk];
               changed = true;
             }
           }
+          continue;
+        }
+
+        const txt = collectText(mod, 900);
+        if (txt.includes("我的订单") || txt.includes("待付款") || txt.includes("待收货")) continue;
+        if (txt.includes("快递") && txt.includes("收藏") && txt.includes("足迹")) continue;
+        if (txt.includes("游戏中心") || txt.includes("试用领取") || txt.includes("天天领现金") ||
+            txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("去领取") ||
+            txt.includes("猜你喜欢") || txt.includes("社区广场")) {
+          delete hd[k];
+          changed = true;
         }
       }
-      return changed;
     }
 
-    if (lowerUrl.includes("newfacerecommend")) {
-      return false;
+    if (d.global && typeof d.global === "object") {
+      if (d.global.secScreen) { delete d.global.secScreen; changed = true; }
+      if (d.global.secondFloor) { delete d.global.secondFloor; changed = true; }
+      if (d.global.basement) { delete d.global.basement; changed = true; }
+      if (d.global.basementConfig) { delete d.global.basementConfig; changed = true; }
+      if (d.global.recommend) { delete d.global.recommend; changed = true; }
     }
 
-    if (lowerUrl.includes("relationrecommend") || lowerUrl.includes("wireless.home.awesome.recommend")) {
-      root.data = {};
-      changed = true;
+    if (d.data && typeof d.data === "object") {
+      const removed = new Set();
+      for (const k in d.data) {
+        const lk = k.toLowerCase();
+        if (lk.includes("order") || lk.includes("header") || lk.includes("user") || lk.includes("tool")) continue;
+        const txt = collectText(d.data[k], 700);
+        if (isBlockedMineModuleName(k) || txt.includes("游戏中心") || txt.includes("试用领取") ||
+            txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("消费券待使用") ||
+            txt.includes("猜你喜欢") || txt.includes("社区广场")) {
+          delete d.data[k];
+          removed.add(k);
+          changed = true;
+        }
+      }
+      if (removed.size > 0 && d.hierarchy && d.hierarchy.structure) {
+        d.hierarchy.structure = stripStructureKeys(d.hierarchy.structure, removed);
+      }
+    }
+
+    return changed;
+  }
+
+  function purifyCartJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    const compMap = (d.data && typeof d.data === "object") ? d.data : null;
+    if (compMap) {
+      const removed = new Set();
+      for (const k in compMap) {
+        const lk = k.toLowerCase();
+        if (lk.startsWith("item_") || lk.startsWith("shop_") || lk.startsWith("submit") ||
+            lk.startsWith("header") || lk.startsWith("tab") || lk.startsWith("footer") ||
+            lk.startsWith("bundle") || lk.startsWith("group")) continue;
+        const txt = collectText(compMap[k], 700);
+        if (lk.includes("banner") || lk.includes("coupon") || lk.includes("notice") || lk.includes("tip") ||
+            lk.includes("recommend") || lk.includes("guess") ||
+            txt.includes("券待领取") || txt.includes("家电数码券") ||
+            (txt.includes("领") && txt.includes("元") && txt.includes("券"))) {
+          if (txt.includes("结算") || txt.includes("全选") || txt.includes("合计") || txt.includes("购物车竟然是空的")) continue;
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+        }
+      }
+      if (removed.size > 0 && d.hierarchy && d.hierarchy.structure) {
+        d.hierarchy.structure = stripStructureKeys(d.hierarchy.structure, removed);
+      }
     }
     return changed;
   }
 
-  function processSingleJsonObject(obj) {
-    if (!obj || typeof obj !== "object") return false;
-    if (lowerUrl.includes("wireless.home.awesome.recommend")) {
-      return purifyRecommendOrSearchJson(obj);
-    }
-    if (lowerUrl.includes("wireless.home.")) {
-      return purifyHomeJson(obj);
-    }
-    if (lowerUrl.includes("mclaren") || lowerUrl.includes("mytaobao")) {
-      return purifyMineJson(obj);
-    }
-    if (lowerUrl.includes("trade.query.bag") || lowerUrl.includes("trade.update.bag")) {
-      return purifyCartBagJson(obj);
-    }
-    return purifyRecommendOrSearchJson(obj);
-  }
+  function handleSSEBody(bodyText, handler) {
+    const lineSep = bodyText.includes("\r\n") ? "\r\n" : "\n";
+    const blockSep = lineSep + lineSep;
+    const blocks = bodyText.split(blockSep);
+    let anyChanged = false;
+    let trailerIdx = -1;
 
-  if (rawBody.includes("event: resp") || rawBody.startsWith("id:") || rawBody.includes("\ndata: {")) {
-    let modified = false;
-    const lines = rawBody.split("\n");
-    let inTrailer = false;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (line.startsWith("event:")) {
-        inTrailer = line.includes("trailer");
+    for (let i = 0; i < blocks.length; i++) {
+      const blk = blocks[i];
+      if (!blk) continue;
+      if (blk.includes("event: trailer") || blk.includes("event:trailer")) {
+        trailerIdx = i;
         continue;
       }
-      if (!inTrailer && line.startsWith("data:")) {
-        const prefix = line.startsWith("data: ") ? "data: " : "data:";
-        const payload = line.slice(prefix.length).trim();
-        if (payload.startsWith("{") && payload.endsWith("}")) {
+      const lines = blk.split(lineSep);
+      for (let j = 0; j < lines.length; j++) {
+        if (lines[j].startsWith("data:")) {
+          const jsonStr = lines[j].slice(5).trim();
+          if (jsonStr.startsWith("{")) {
+            try {
+              const obj = JSON.parse(jsonStr);
+              if (handler(obj)) {
+                lines[j] = "data: " + JSON.stringify(obj);
+                anyChanged = true;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+      blocks[i] = lines.join(lineSep);
+    }
+
+    if (!anyChanged) return null;
+
+    if (trailerIdx >= 0) {
+      const beforeTrailer = blocks.slice(0, trailerIdx).join(blockSep) + blockSep;
+      const newByteLen = utf8ByteLength(beforeTrailer);
+      const tLines = blocks[trailerIdx].split(lineSep);
+      for (let j = 0; j < tLines.length; j++) {
+        if (tLines[j].startsWith("data:")) {
+          const tStr = tLines[j].slice(5).trim();
           try {
-            const obj = JSON.parse(payload);
-            if (processSingleJsonObject(obj)) {
-              lines[i] = prefix + JSON.stringify(obj);
-              modified = true;
+            const tObj = JSON.parse(tStr);
+            if (tObj && typeof tObj["x-bin-length"] !== "undefined") {
+              tObj["x-bin-length"] = String(newByteLen);
+              tLines[j] = "data: " + JSON.stringify(tObj);
             }
           } catch (_) {}
         }
       }
+      blocks[trailerIdx] = tLines.join(lineSep);
     }
-    if (modified) {
-      let bodyWithoutTrailer = "";
-      let trailerIdx = -1;
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].startsWith("event:") && lines[i].includes("trailer")) {
-          trailerIdx = i;
-          break;
-        }
+
+    return blocks.join(blockSep);
+  }
+
+  function processSingleJson(handler) {
+    try {
+      const root = JSON.parse(rawBody);
+      if (handler(root)) {
+        $done({ body: JSON.stringify(root) });
+        return true;
       }
-      if (trailerIdx > 0 && trailerIdx + 1 < lines.length && lines[trailerIdx + 1].startsWith("data:")) {
-        bodyWithoutTrailer = lines.slice(0, trailerIdx).join("\n");
-        const newBytes = utf8ByteLength(bodyWithoutTrailer);
-        const tLine = lines[trailerIdx + 1];
-        const tPrefix = tLine.startsWith("data: ") ? "data: " : "data:";
-        try {
-          const tObj = JSON.parse(tLine.slice(tPrefix.length).trim());
-          if (tObj && typeof tObj["x-bin-length"] !== "undefined") {
-            tObj["x-bin-length"] = String(newBytes);
-            lines[trailerIdx + 1] = tPrefix + JSON.stringify(tObj);
-          }
-        } catch (_) {}
+    } catch (_) {}
+    return false;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.wireless.home.awesome.recommend")) {
+    try {
+      const root = JSON.parse(rawBody);
+      if (root && typeof root === "object") {
+        root.data = {};
+        $done({ body: JSON.stringify(root) });
+        return;
       }
-      $done({ body: lines.join("\n") });
-      return;
+    } catch (_) {}
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.wireless.home.") || lowerUrl.includes("newface.awesome") || lowerUrl.includes("newface.stream")) {
+    if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
+      const out = handleSSEBody(rawBody, purifyHomeJson);
+      if (out) { $done({ body: out }); return; }
+    } else {
+      if (processSingleJson(purifyHomeJson)) return;
     }
     $done({});
     return;
   }
 
-  try {
-    const obj = JSON.parse(rawBody);
-    if (processSingleJsonObject(obj)) {
-      $done({ body: JSON.stringify(obj) });
-      return;
+  if (lowerUrl.includes("mtop.taobao.reborn.mclaren") ||
+      lowerUrl.includes("mtop.taobao.mclaren.menue") ||
+      lowerUrl.includes("mtop.taobao.volvo.mytaobao")) {
+    if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
+      const out = handleSSEBody(rawBody, purifyMineJson);
+      if (out) { $done({ body: out }); return; }
+    } else {
+      if (processSingleJson(purifyMineJson)) return;
     }
     $done({});
-  } catch (_) {
-    $done({});
+    return;
   }
+
+  if (lowerUrl.includes("mtop.trade.query.bag") || lowerUrl.includes("mtop.trade.update.bag")) {
+    if (processSingleJson(purifyCartJson)) return;
+    $done({});
+    return;
+  }
+
+  $done({});
 })();
