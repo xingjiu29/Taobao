@@ -363,6 +363,38 @@
     return false;
   }
 
+  function rewriteNewDetailUrl(u) {
+    if (typeof u !== "string") return null;
+    if (!u.includes("newdetail.taobao.com")) return null;
+    const m = u.match(/(?:[?&])(?:id|itemid|item_id)=(\d+)/i);
+    if (!m) return null;
+    return "https://item.taobao.com/item.htm?id=" + m[1];
+  }
+
+  function rewriteNewDetailInNode(node, depth) {
+    if (!node || depth > 8 || typeof node !== "object") return false;
+    let changed = false;
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        if (rewriteNewDetailInNode(node[i], depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    for (const k in node) {
+      const v = node[k];
+      if (typeof v === "string" && (k === "targetUrl" || k === "url") && v.includes("newdetail.taobao.com")) {
+        const next = rewriteNewDetailUrl(v);
+        if (next) {
+          node[k] = next;
+          changed = true;
+        }
+      } else if (v && typeof v === "object") {
+        if (rewriteNewDetailInNode(v, depth + 1)) changed = true;
+      }
+    }
+    return changed;
+  }
+
   function purifyHomeJson(root) {
     let changed = false;
     if (root && root.data && root.data.containers && typeof root.data.containers === "object") {
@@ -414,6 +446,7 @@
               changed = true;
               continue;
             }
+            if (rewriteNewDetailInNode(sec, 0)) changed = true;
             next.push(sec);
           }
           b.sections = next;
@@ -743,6 +776,70 @@
 
   if (lowerUrl.includes("mtop.trade.query.bag") || lowerUrl.includes("mtop.trade.update.bag")) {
     if (processSingleJson(purifyCartJson)) return;
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
+    if (rawBody.includes("newdetail.taobao.com")) {
+      if (processSingleJson((root) => rewriteNewDetailInNode(root, 0))) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.relationrecommend.wirelessrecommend.recommend/1.0/")) {
+    if (rawBody.includes("searchdoor")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || !Array.isArray(root.data.result)) return false;
+        let changed = false;
+        for (const item of root.data.result) {
+          if (item && Array.isArray(item.searchdoor)) {
+            const before = item.searchdoor.length;
+            item.searchdoor = item.searchdoor.filter((sd) => {
+              const tt = String((sd && sd.tItemType) || "").toLowerCase();
+              return tt.includes("history");
+            });
+            if (item.searchdoor.length !== before) changed = true;
+          }
+        }
+        return changed;
+      })) return;
+    }
+    if (rawBody.includes("看了又看")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || typeof root.data !== "object") return false;
+        root.data.result = [];
+        root.data.data = {};
+        return true;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
+    if (rawBody.includes("detail3FloatView")) {
+      if (processSingleJson((root) => {
+        let changed = false;
+        function stripFloat(obj, depth) {
+          if (!obj || depth > 8 || typeof obj !== "object") return;
+          if (Array.isArray(obj)) {
+            for (let i = 0; i < obj.length; i++) stripFloat(obj[i], depth + 1);
+            return;
+          }
+          if ("detail3FloatView" in obj) {
+            delete obj.detail3FloatView;
+            changed = true;
+          }
+          for (const k in obj) {
+            if (obj[k] && typeof obj[k] === "object") stripFloat(obj[k], depth + 1);
+          }
+        }
+        stripFloat(root, 0);
+        return changed;
+      })) return;
+    }
     $done({});
     return;
   }
