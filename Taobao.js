@@ -160,12 +160,30 @@
           "trade-acs.m.taobao.com",
           "waimai-guide.ele.me",
         ]);
-        const before = root.dns.length;
-        root.dns = root.dns.filter((item) => {
+        let modified = false;
+        for (let i = 0; i < root.dns.length; i++) {
+          const item = root.dns[i];
           const h = String((item && item.host) || "").toLowerCase();
-          return !mitmHosts.has(h);
-        });
-        if (root.dns.length !== before) {
+          if (mitmHosts.has(h)) {
+            item.safeAisles = "https";
+            item.servers = [
+              {
+                channels: [
+                  {
+                    attributes: [
+                      { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
+                    ],
+                    ips: [],
+                  },
+                ],
+              },
+            ];
+            if (item.aisles) delete item.aisles;
+            if (item.ips) item.ips = [];
+            modified = true;
+          }
+        }
+        if (modified) {
           const newJson = JSON.stringify(root);
           const newBody = isRawJson ? newJson : utf8ToB64(newJson);
           const newHeaders = Object.assign({}, $response.headers || {});
@@ -300,15 +318,8 @@
           changed = true;
         }
         if (typeof item.searchTextConfig === "string" && item.searchTextConfig.length > 2) {
-          try {
-            const cfgObj = JSON.parse(item.searchTextConfig);
-            cfgObj.displayText = "";
-            cfgObj.searchText = "";
-            cfgObj.iconUrl = "";
-            cfgObj.darkIconUrl = "";
-            item.searchTextConfig = JSON.stringify(cfgObj);
-            changed = true;
-          } catch (_) {}
+          item.searchTextConfig = "{}";
+          changed = true;
         }
       }
     }
@@ -338,8 +349,11 @@
   function isHomeJunkSection(sec) {
     if (!sec || typeof sec !== "object") return false;
     const bc = String(sec.sectionBizCode || "").toLowerCase();
-    if (bc.startsWith("home_") && bc.includes("guess")) return false;
     if (bc === "categorytab" || bc === "dxsearchbar" || bc === "mainandsubseparator") return false;
+
+    const s = collectText(sec, 1600);
+    if (s.includes("你可能喜欢：") || s.includes("你可能喜欢:")) return true;
+    if (bc.startsWith("home_") && bc.includes("guess")) return false;
 
     if (CFG.hide_home_icon_bar && (bc.includes("icon_and_miniapp") || bc.includes("kingkong") || bc.includes("icon_slider"))) {
       return true;
@@ -351,7 +365,6 @@
       return true;
     }
 
-    const s = collectText(sec, 1600);
     if (s.includes("已售") || s.includes("人付款") || s.includes("人收货")) return false;
     if ((s.includes("淘宝直播") && (s.includes("淘宝秒杀") || s.includes("百亿补贴") || s.includes("直播有好价"))) ||
         s.includes("频道专享红包") ||
@@ -781,8 +794,64 @@
   }
 
   if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
-    if (rawBody.includes("newdetail.taobao.com")) {
-      if (processSingleJson((root) => rewriteNewDetailInNode(root, 0))) return;
+    if (rawBody.includes("recommend_orderlist")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || !root.data.containers || typeof root.data.containers !== "object") return false;
+        let changed = false;
+        for (const ck of Object.keys(root.data.containers)) {
+          if (ck.toLowerCase().includes("orderlist")) {
+            const c = root.data.containers[ck];
+            if (c && c.base) {
+              c.base.sections = [];
+              if (c.base.pageParams) c.base.pageParams.isLastPage = "y";
+              changed = true;
+            }
+            if (c && c.delta) {
+              c.delta.sections = [];
+              changed = true;
+            }
+          }
+        }
+        return changed;
+      })) return;
+    }
+    if (rawBody.includes("newdetail.taobao.com") || rawBody.includes("你可能喜欢")) {
+      if (processSingleJson((root) => {
+        let changed = rewriteNewDetailInNode(root, 0);
+        if (root && root.data && root.data.containers && typeof root.data.containers === "object") {
+          for (const ck in root.data.containers) {
+            const c = root.data.containers[ck];
+            if (!c) continue;
+            for (const br of ["base", "delta"]) {
+              if (c[br] && Array.isArray(c[br].sections)) {
+                const before = c[br].sections.length;
+                c[br].sections = c[br].sections.filter((sec) => {
+                  const t = collectText(sec, 600);
+                  return !(t.includes("你可能喜欢：") || t.includes("你可能喜欢:"));
+                });
+                if (c[br].sections.length !== before) changed = true;
+              }
+            }
+          }
+        }
+        return changed;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.relationrecommend.wirelessrecommend.recommend/2.0/")) {
+    if (rawBody.includes("hintq_rolling")) {
+      if (processSingleJson((root) => {
+        if (root && root.data && root.data.result && root.data.result.result && Array.isArray(root.data.result.result.hintq_rolling)) {
+          if (root.data.result.result.hintq_rolling.length > 0) {
+            root.data.result.result.hintq_rolling = [];
+            return true;
+          }
+        }
+        return false;
+      })) return;
     }
     $done({});
     return;
