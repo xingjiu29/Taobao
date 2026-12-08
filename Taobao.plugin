@@ -55,9 +55,5 @@ http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\
 http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.(?:reborn\.mclaren(?:\.(?:async|stream|pageback\.stream))?|mclaren\.menue\.(?:get|general\.view)|volvo\.mytaobao)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, argument=[{hide_home_live_seckill},{hide_home_coupon_bar},{hide_home_search_word},{hide_search_discover},{hide_cart_feed},{hide_mine_clean}], tag=我的淘宝精简
 http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.(?:trade\.(?:query|update)\.bag|relationrecommend\.(?:wirelessrecommend|WirelessRecommend|mtoprecommend|MtopRecommend|newfacerecommend)\.(?:recommend|recommendstream|recommend_2\.0_appid)|taobao\.wsearch\.(?:commonApi|suggest)|taobao\.wireless\.recommend\.loadData)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, argument=[{hide_home_live_seckill},{hide_home_coupon_bar},{hide_home_search_word},{hide_search_discover},{hide_cart_feed},{hide_mine_clean}], tag=淘宝搜索与购物车猜你喜欢精简
 
-[Host]
-amdc.m.taobao.com = 0.0.0.0
-amdc.wapa.taobao.com = 0.0.0.0
-
 [Mitm]
 hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, poplayer.template.alibaba.com
