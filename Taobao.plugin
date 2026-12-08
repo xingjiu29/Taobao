@@ -1,0 +1,63 @@
+#!name = 淘宝去广告
+#!desc = 阻断 AMDC HTTPDNS、QUIC 与 443 非 HTTPS 私有长连接（TNet/SPDY）逼回标准 HTTPS MitM，精准去除首页弹窗、搜索框热词、直播/秒杀宫格、消费券横幅与底条、购物车猜你喜欢、搜索页猜你想搜与榜单、「我的淘宝」红包条/芭芭农场/双12领券中心/猜你喜欢与社区广场。
+#!author = 杏九
+#!loon_version = 3.5.4(1025)
+#!tag = 去广告
+
+[Argument]
+hide_home_live_seckill = switch,true,tag=首页隐藏直播与秒杀宫格,desc=开启后移除首页「淘宝直播 / 淘宝秒杀」宫格卡片
+hide_home_coupon_bar = switch,true,tag=首页隐藏消费券横幅与底条,desc=开启后移除首页消费券横幅与底部消费券倒计时条
+hide_home_search_word = switch,true,tag=隐藏搜索框滚动热词,desc=开启后清空首页及搜索页搜索框默认推荐词
+hide_search_discover = switch,true,tag=搜索页隐藏猜你想搜与榜单,desc=开启后移除搜索页「猜你想搜」及下方榜单（保留历史搜索）
+hide_cart_feed = switch,true,tag=购物车隐藏底部猜你喜欢,desc=开启后移除购物车底部推荐瀑布流
+hide_mine_clean = switch,true,tag=我的页精简,desc=开启后移除「我的淘宝」红包过期提醒条、芭芭农场、双12领券中心与底部猜你喜欢
+
+[Rule]
+AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,trade-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+
+AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,tmall.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,mmstat.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,tanx.com),(PROTOCOL,QUIC)),REJECT
+
+DOMAIN,amdc.m.taobao.com,REJECT
+DOMAIN,amdc.wapa.taobao.com,REJECT
+IP-CIDR,47.246.103.9/32,REJECT,no-resolve
+IP-CIDR,47.246.103.10/32,REJECT,no-resolve
+URL-REGEX,^https?:\/\/(?:amdc\.m\.taobao\.com|47\.246\.103\.(?:9|10))\/amdc\/,REJECT
+
+DOMAIN-SUFFIX,tanx.com,REJECT
+DOMAIN,adashx.m.taobao.com,REJECT
+DOMAIN,h-adashx.ut.taobao.com,REJECT
+DOMAIN,adashbc.ut.taobao.com,REJECT
+DOMAIN,adashxgc.ut.taobao.com,REJECT
+
+DOMAIN-SUFFIX,taobao.com,DIRECT
+DOMAIN-SUFFIX,tmall.com,DIRECT
+DOMAIN-SUFFIX,alicdn.com,DIRECT
+
+[Rewrite]
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/ header-del available-dictionary Available-Dictionary x-zstd X-Zstd
+
+^https?:\/\/poplayer\.template\.alibaba\.com\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.splash\.awesome\.get\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.homepage\.miniapp\.secondfloor\.getconfig\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.auge\.delivery\.private\.popup\.control\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.social\.pop\.get\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.detail\.assistant\.float\.get\/ reject-dict
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.pop\.fatigue\.record\/ reject-dict
+
+[Script]
+http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.(?:newface\.(?:awesome|stream)\.(?:get|newget)|awesome\.(?:get|recommend|homepage\.recommend|update)|refresh)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, argument=[{hide_home_live_seckill},{hide_home_coupon_bar},{hide_home_search_word},{hide_search_discover},{hide_cart_feed},{hide_mine_clean}], tag=淘宝首页精简
+http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.(?:reborn\.mclaren(?:\.(?:async|stream|pageback\.stream))?|mclaren\.menue\.(?:get|general\.view)|volvo\.mytaobao)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, argument=[{hide_home_live_seckill},{hide_home_coupon_bar},{hide_home_search_word},{hide_search_discover},{hide_cart_feed},{hide_mine_clean}], tag=我的淘宝精简
+http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.(?:trade\.(?:query|update)\.bag|relationrecommend\.(?:wirelessrecommend|WirelessRecommend|mtoprecommend|MtopRecommend|newfacerecommend)\.(?:recommend|recommendstream|recommend_2\.0_appid)|taobao\.wsearch\.(?:commonApi|suggest)|taobao\.wireless\.recommend\.loadData)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, argument=[{hide_home_live_seckill},{hide_home_coupon_bar},{hide_home_search_word},{hide_search_discover},{hide_cart_feed},{hide_mine_clean}], tag=淘宝搜索与购物车猜你喜欢精简
+
+[Host]
+amdc.m.taobao.com = 0.0.0.0
+amdc.wapa.taobao.com = 0.0.0.0
+
+[Mitm]
+hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, poplayer.template.alibaba.com
