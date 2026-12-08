@@ -40,6 +40,7 @@ IP-CIDR,47.246.103.10/32,DIRECT,no-resolve
 IP-CIDR,59.82.113.10/32,DIRECT,no-resolve
 IP-CIDR,59.82.113.39/32,DIRECT,no-resolve
 IP-CIDR,59.82.113.219/32,DIRECT,no-resolve
+IP-CIDR,106.11.43.138/32,DIRECT,no-resolve
 IP-CIDR,203.119.204.160/32,DIRECT,no-resolve
 
 DOMAIN-SUFFIX,tanx.com,REJECT
@@ -55,8 +56,8 @@ DOMAIN-SUFFIX,ele.me,DIRECT
 
 [Rewrite]
 ^http:\/\/[^\/]+\/amdc\/mobileDispatch header-del accept-encoding Accept-Encoding available-dictionary Available-Dictionary
-^https?:\/\/trade-acs\.m\.taobao\.com\/gw\/ header-del accept-encoding Accept-Encoding available-dictionary Available-Dictionary x-zstd X-Zstd
-^https?:\/\/(?:(?:acs|guide-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/ header-del available-dictionary Available-Dictionary x-zstd X-Zstd
+^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/ header-del accept-encoding Accept-Encoding available-dictionary Available-Dictionary x-zstd X-Zstd
+^https?:\/\/waimai-guide\.ele\.me\/gw\/ header-del available-dictionary Available-Dictionary x-zstd X-Zstd
 
 ^https?:\/\/poplayer\.template\.alibaba\.com\/ reject-dict
 ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.splash\.awesome\.get\/ reject-dict
