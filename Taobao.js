@@ -166,20 +166,28 @@
           const h = String((item && item.host) || "").toLowerCase();
           if (mitmHosts.has(h)) {
             item.safeAisles = "https";
-            item.servers = [
-              {
-                channels: [
-                  {
-                    attributes: [
-                      { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
-                    ],
-                    ips: [],
-                  },
-                ],
-              },
-            ];
-            if (item.aisles) delete item.aisles;
-            if (item.ips) item.ips = [];
+            if (Array.isArray(item.servers) && item.servers.length > 0) {
+              for (let s = 0; s < item.servers.length; s++) {
+                const srv = item.servers[s];
+                if (!srv || typeof srv !== "object") continue;
+                if (srv.proxies) delete srv.proxies;
+                if (Array.isArray(srv.channels)) {
+                  for (let c = 0; c < srv.channels.length; c++) {
+                    const ch = srv.channels[c];
+                    if (ch && typeof ch === "object") {
+                      ch.attributes = [
+                        { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
+                      ];
+                    }
+                  }
+                }
+              }
+            }
+            if (Array.isArray(item.aisles)) {
+              item.aisles = [
+                { cto: 5000, heartbeat: 0, port: 443, protocol: "https", retry: 1, rto: 10000 },
+              ];
+            }
             modified = true;
           }
         }
@@ -794,12 +802,13 @@
   }
 
   if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
-    if (rawBody.includes("recommend_orderlist")) {
+    if (rawBody.includes("recommend_orderlist") || rawBody.includes("recommend_collection")) {
       if (processSingleJson((root) => {
         if (!root || !root.data || !root.data.containers || typeof root.data.containers !== "object") return false;
         let changed = false;
         for (const ck of Object.keys(root.data.containers)) {
-          if (ck.toLowerCase().includes("orderlist")) {
+          const lck = ck.toLowerCase();
+          if (lck.includes("orderlist") || lck.includes("collection")) {
             const c = root.data.containers[ck];
             if (c && c.base) {
               c.base.sections = [];
