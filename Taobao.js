@@ -11,56 +11,43 @@
     return s === "true" || s === "1" || s === "yes" || s === "on";
   };
 
-  function parseLoonArgs() {
-    const keys = [
-      "hide_home_live_seckill",
-      "hide_home_coupon_bar",
-      "hide_home_search_word",
-      "hide_search_discover",
-      "hide_cart_feed",
-      "hide_mine_clean",
-    ];
-    const out = {};
-    if (typeof $argument === "undefined" || $argument === null) return out;
-    if (Array.isArray($argument)) {
-      for (let i = 0; i < keys.length && i < $argument.length; i++) {
-        out[keys[i]] = $argument[i];
-      }
-      return out;
-    }
-    if (typeof $argument === "object") return $argument;
+  function parseHideIconBar() {
+    if (typeof $argument === "undefined" || $argument === null) return true;
+    if (Array.isArray($argument)) return toBool($argument[0], true);
+    if (typeof $argument === "object") return toBool($argument.hide_home_icon_bar, true);
     if (typeof $argument === "string") {
       const trimmed = $argument.trim();
       if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-        const parts = trimmed.slice(1, -1).split(",");
-        for (let i = 0; i < keys.length && i < parts.length; i++) {
-          out[keys[i]] = parts[i].trim().replace(/^["']|["']$/g, "");
-        }
-        return out;
+        const first = trimmed.slice(1, -1).split(",")[0];
+        return toBool(first ? first.trim().replace(/^["']|["']$/g, "") : "", true);
       }
       if (trimmed.includes("=")) {
-        for (const pair of trimmed.split("&")) {
-          const idx = pair.indexOf("=");
-          if (idx > 0) out[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
-        }
+        const m = trimmed.match(/hide_home_icon_bar=([^&]+)/);
+        if (m) return toBool(m[1], true);
       }
+      return toBool(trimmed, true);
     }
-    return out;
+    return true;
   }
 
-  const arg = parseLoonArgs();
-  const cfg = {
-    hideHomeLiveSeckill: toBool(arg.hide_home_live_seckill, true),
-    hideHomeCouponBar:   toBool(arg.hide_home_coupon_bar, true),
-    hideHomeSearchWord:  toBool(arg.hide_home_search_word, true),
-    hideSearchDiscover:  toBool(arg.hide_search_discover, true),
-    hideCartFeed:        toBool(arg.hide_cart_feed, true),
-    hideMineClean:       toBool(arg.hide_mine_clean, true),
-  };
-
+  const hideHomeIconBar = parseHideIconBar();
   const url = ($request && $request.url) ? $request.url : "";
   const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
+
+  function utf8ByteLength(str) {
+    let bytes = 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c < 0x80) bytes += 1;
+      else if (c < 0x800) bytes += 2;
+      else if (c >= 0xd800 && c <= 0xdbff) {
+        bytes += 4;
+        i++;
+      } else bytes += 3;
+    }
+    return bytes;
+  }
 
   function collectText(node, limit = 1600) {
     let out = "";
@@ -162,33 +149,24 @@
     if (bc.startsWith("home_") && bc.includes("guess")) return false;
     if (bc === "categorytab" || bc === "dxsearchbar" || bc === "mainandsubseparator") return false;
 
-    if (cfg.hideHomeLiveSeckill) {
-      if (bc.includes("recommend_gongge") || bc.includes("gongge_uone") || bc.includes("gongge")) {
-        return true;
-      }
+    if (hideHomeIconBar && (bc.includes("icon_and_miniapp") || bc.includes("kingkong") || bc.includes("icon_slider"))) {
+      return true;
     }
-    if (cfg.hideHomeCouponBar) {
-      if (bc.includes("zhuhuichang") || bc.includes("recommend_zhengshi") ||
-          bc.includes("huichang") || bc.includes("coupon") ||
-          bc.includes("bottomfloat") || bc.includes("poplayer") || bc.includes("floatbar")) {
-        return true;
-      }
+    if (bc.includes("recommend_gongge") || bc.includes("gongge_uone") || bc.includes("gongge") ||
+        bc.includes("zhuhuichang") || bc.includes("recommend_zhengshi") ||
+        bc.includes("huichang") || bc.includes("coupon") ||
+        bc.includes("bottomfloat") || bc.includes("poplayer") || bc.includes("floatbar")) {
+      return true;
     }
 
     const s = collectText(sec, 1600);
     if (s.includes("已售") || s.includes("人付款") || s.includes("人收货")) return false;
-    if (cfg.hideHomeLiveSeckill) {
-      if ((s.includes("淘宝直播") && (s.includes("淘宝秒杀") || s.includes("百亿补贴") || s.includes("直播有好价"))) ||
-          s.includes("频道专享红包")) {
-        return true;
-      }
-    }
-    if (cfg.hideHomeCouponBar) {
-      if ((s.includes("消费券") && (s.includes("去使用") || s.includes("立即使用") || s.includes("仅剩") || s.includes("待使用") || s.includes("叠加"))) ||
-          (s.includes("立即使用") && (s.includes("¥") || s.includes("￥"))) ||
-          s.includes("外卖红包")) {
-        return true;
-      }
+    if ((s.includes("淘宝直播") && (s.includes("淘宝秒杀") || s.includes("百亿补贴") || s.includes("直播有好价"))) ||
+        s.includes("频道专享红包") ||
+        (s.includes("消费券") && (s.includes("去使用") || s.includes("立即使用") || s.includes("仅剩") || s.includes("待使用") || s.includes("叠加"))) ||
+        (s.includes("立即使用") && (s.includes("¥") || s.includes("￥"))) ||
+        s.includes("外卖红包")) {
+      return true;
     }
     return false;
   }
@@ -202,12 +180,35 @@
         if (!cobj || typeof cobj !== "object") continue;
         for (const branch of ["base", "delta"]) {
           const b = cobj[branch];
-          if (!b || !Array.isArray(b.sections)) continue;
+          if (!b || typeof b !== "object") continue;
+          if (Array.isArray(b.homePagePopDatas) && b.homePagePopDatas.length > 0) {
+            b.homePagePopDatas = [];
+            changed = true;
+          }
+          for (const pk of ["popDatas", "popData", "floatBar", "bottomBar", "couponFloat", "poplayer", "overlays"]) {
+            if (b[pk]) {
+              delete b[pk];
+              changed = true;
+            }
+          }
+          if (b.ext && typeof b.ext === "object") {
+            if (b.ext.hasCouponSectionBizCode) {
+              delete b.ext.hasCouponSectionBizCode;
+              changed = true;
+            }
+            for (const ek in b.ext) {
+              if (ek.endsWith("BackHomeExtPop") && b.ext[ek] !== "false") {
+                b.ext[ek] = "false";
+                changed = true;
+              }
+            }
+          }
+          if (!Array.isArray(b.sections)) continue;
           const next = [];
           for (let i = 0; i < b.sections.length; i++) {
             const sec = b.sections[i];
             const bc = String((sec && sec.sectionBizCode) || "").toLowerCase();
-            if (cfg.hideHomeSearchWord && (bc === "dxsearchbar" || bc.includes("searchbar"))) {
+            if (bc === "dxsearchbar" || bc.includes("searchbar")) {
               if (cleanDXSearchBar(sec)) changed = true;
               next.push(sec);
               continue;
@@ -220,7 +221,7 @@
           }
           b.sections = next;
         }
-        if (cfg.hideHomeCouponBar && cobj.ext && typeof cobj.ext === "object") {
+        if (cobj.ext && typeof cobj.ext === "object") {
           for (const ek of ["pop", "pops", "popData", "floatBar", "bottomBar", "couponFloat", "poplayer", "overlays"]) {
             if (cobj.ext[ek]) {
               delete cobj.ext[ek];
@@ -230,7 +231,7 @@
         }
       }
     }
-    if (cfg.hideHomeCouponBar && root && root.data && typeof root.data === "object") {
+    if (root && root.data && typeof root.data === "object") {
       for (const k of ["pop", "pops", "popData", "floatBar", "bottomBar", "couponFloat", "poplayer", "overlays"]) {
         if (root.data[k]) {
           delete root.data[k];
@@ -241,23 +242,14 @@
     return changed;
   }
 
-  const MINE_BLOCK_MODULES = new Set([
-    "gameepochmodule2026",
-    "gamemodule",
-    "couponcardmodule",
-    "couponcardmoduledx",
-    "recommendmodule",
-    "guessmodule",
-    "communitymodule",
-  ]);
-
   function isBlockedMineModuleName(name) {
     if (!name) return false;
     const ln = String(name).toLowerCase();
-    if (MINE_BLOCK_MODULES.has(ln)) return true;
     return (
       ln.includes("gameepoch") ||
+      ln === "gamemodule" ||
       ln.includes("couponcard") ||
+      ln.includes("basementtip") ||
       ln.includes("recommend") ||
       ln.includes("guessyoulike") ||
       ln.includes("community")
@@ -265,7 +257,7 @@
   }
 
   function purifyMineJson(root) {
-    if (!cfg.hideMineClean || !root || !root.data || typeof root.data !== "object") return false;
+    if (!root || !root.data || typeof root.data !== "object") return false;
     let changed = false;
     const d = root.data;
 
@@ -311,7 +303,8 @@
             if (isBlockedMineModuleName(mn) ||
                 bt === "latourbenefit" ||
                 ce.startsWith("openbenefitbar") ||
-                (et.includes("消费券待使用") || et.includes("红包待使用"))) {
+                et.includes("消费券待使用") ||
+                et.includes("红包待使用")) {
               changed = true;
               continue;
             }
@@ -321,6 +314,16 @@
         return out;
       }
       for (const k in obj) {
+        if (k === "basementTip") {
+          if (obj[k] && obj[k].fields && obj[k].fields.nativeBasementData && Array.isArray(obj[k].fields.nativeBasementData.dataList)) {
+            obj[k].fields.nativeBasementData.dataList = [];
+            changed = true;
+          } else {
+            delete obj[k];
+            changed = true;
+          }
+          continue;
+        }
         if (isBlockedMineModuleName(k)) {
           delete obj[k];
           changed = true;
@@ -349,7 +352,7 @@
   }
 
   function purifyCartBagJson(root) {
-    if (!cfg.hideCartFeed || !root || typeof root !== "object") return false;
+    if (!root || typeof root !== "object") return false;
     let changed = false;
 
     function isCartCouponComponent(v, keyName) {
@@ -422,10 +425,8 @@
       lowerUrl.includes("wsearch.commonapi") || lowerUrl.includes("wsearch.suggest");
 
     if (isSearchDiscover) {
-      if (cfg.hideHomeSearchWord) {
-        if (cleanDXSearchBar(root)) changed = true;
-      }
-      if (cfg.hideSearchDiscover && root.data && typeof root.data === "object") {
+      if (cleanDXSearchBar(root)) changed = true;
+      if (root.data && typeof root.data === "object") {
         const d = root.data;
         for (const k in d) {
           const lk = k.toLowerCase();
@@ -453,8 +454,11 @@
       return changed;
     }
 
-    if ((cfg.hideCartFeed || cfg.hideMineClean) &&
-        (lowerUrl.includes("relationrecommend") || lowerUrl.includes("wireless.home.awesome.recommend"))) {
+    if (lowerUrl.includes("newfacerecommend")) {
+      return false;
+    }
+
+    if (lowerUrl.includes("relationrecommend") || lowerUrl.includes("wireless.home.awesome.recommend")) {
       root.data = {};
       changed = true;
     }
@@ -481,9 +485,14 @@
   if (rawBody.includes("event: resp") || rawBody.startsWith("id:") || rawBody.includes("\ndata: {")) {
     let modified = false;
     const lines = rawBody.split("\n");
+    let inTrailer = false;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (line.startsWith("data:")) {
+      if (line.startsWith("event:")) {
+        inTrailer = line.includes("trailer");
+        continue;
+      }
+      if (!inTrailer && line.startsWith("data:")) {
         const prefix = line.startsWith("data: ") ? "data: " : "data:";
         const payload = line.slice(prefix.length).trim();
         if (payload.startsWith("{") && payload.endsWith("}")) {
@@ -498,6 +507,27 @@
       }
     }
     if (modified) {
+      let bodyWithoutTrailer = "";
+      let trailerIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].startsWith("event:") && lines[i].includes("trailer")) {
+          trailerIdx = i;
+          break;
+        }
+      }
+      if (trailerIdx > 0 && trailerIdx + 1 < lines.length && lines[trailerIdx + 1].startsWith("data:")) {
+        bodyWithoutTrailer = lines.slice(0, trailerIdx).join("\n");
+        const newBytes = utf8ByteLength(bodyWithoutTrailer);
+        const tLine = lines[trailerIdx + 1];
+        const tPrefix = tLine.startsWith("data: ") ? "data: " : "data:";
+        try {
+          const tObj = JSON.parse(tLine.slice(tPrefix.length).trim());
+          if (tObj && typeof tObj["x-bin-length"] !== "undefined") {
+            tObj["x-bin-length"] = String(newBytes);
+            lines[trailerIdx + 1] = tPrefix + JSON.stringify(tObj);
+          }
+        } catch (_) {}
+      }
       $done({ body: lines.join("\n") });
       return;
     }
