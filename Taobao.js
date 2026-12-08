@@ -818,28 +818,157 @@
     return;
   }
 
-  if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
-    if (rawBody.includes("detail3FloatView")) {
-      if (processSingleJson((root) => {
-        let changed = false;
-        function stripFloat(obj, depth) {
-          if (!obj || depth > 8 || typeof obj !== "object") return;
-          if (Array.isArray(obj)) {
-            for (let i = 0; i < obj.length; i++) stripFloat(obj[i], depth + 1);
-            return;
-          }
-          if ("detail3FloatView" in obj) {
-            delete obj.detail3FloatView;
+  function purifyDetailJson(root) {
+    if (!root || typeof root !== "object") return false;
+    let changed = false;
+    function stripFloat(obj, depth) {
+      if (!obj || depth > 9 || typeof obj !== "object") return;
+      if (Array.isArray(obj)) {
+        for (let i = 0; i < obj.length; i++) stripFloat(obj[i], depth + 1);
+        return;
+      }
+      if ("detail3FloatView" in obj) {
+        delete obj.detail3FloatView;
+        changed = true;
+      }
+      for (const k in obj) {
+        if (obj[k] && typeof obj[k] === "object") stripFloat(obj[k], depth + 1);
+      }
+    }
+    stripFloat(root, 0);
+    return changed;
+  }
+
+  function purifyFlashBuyJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    const compMap = (d.data && typeof d.data === "object") ? d.data : null;
+    if (compMap) {
+      const removed = new Set();
+      for (const k of Object.keys(compMap)) {
+        const lk = k.toLowerCase();
+        if (lk === "miniapp_xsd_kingkong_new" || lk.includes("kingkong") || lk.includes("header") || lk.includes("search") || lk.includes("filter") || lk.includes("tab")) continue;
+        if (lk === "frontend_float_template" || lk === "miniapp_xsd_super_subsidy_new" ||
+            lk === "channel_banner_scene" || lk.includes("float_template") ||
+            lk.includes("super_subsidy") || lk.includes("lowprice") || lk.includes("low_price")) {
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+          continue;
+        }
+        if (lk.includes("shop_list") && compMap[k] && compMap[k].fields && Array.isArray(compMap[k].fields.list)) {
+          const list = compMap[k].fields.list;
+          const before = list.length;
+          compMap[k].fields.list = list.filter((item) => {
+            const it = collectText(item, 500);
+            if (it.includes("天天抽15元") || it.includes("免单红包") || it.includes("考试季") || it.includes("超低价精选")) return false;
+            return true;
+          });
+          if (compMap[k].fields.list.length !== before) changed = true;
+          continue;
+        }
+        const txt = collectText(compMap[k], 700);
+        if (txt.includes("起送") && txt.includes("月售")) continue;
+        if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
+            txt.includes("超低价精选") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+        }
+      }
+      if (removed.size > 0 && d.hierarchy && d.hierarchy.structure) {
+        d.hierarchy.structure = stripStructureKeys(d.hierarchy.structure, removed);
+      }
+    }
+    if (Array.isArray(d.sections)) {
+      const before = d.sections.length;
+      d.sections = d.sections.filter((sec) => {
+        const txt = collectText(sec, 600);
+        if (txt.includes("起送") && txt.includes("月售")) return true;
+        if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
+            txt.includes("超低价精选") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
+          return false;
+        }
+        return true;
+      });
+      if (d.sections.length !== before) changed = true;
+    }
+    return changed;
+  }
+
+  function purifyMessagesJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    if (Array.isArray(d.model)) {
+      const before = d.model.length;
+      d.model = d.model.filter((m) => {
+        if (!m || typeof m !== "object") return true;
+        const name = String(m.name || "");
+        const desc = String(m.description || "");
+        const oriId = String(m.oriId || "");
+        const bt = String(m.bizType || "");
+        if (oriId === "1770349410617" || bt === "20441" || name.includes("AI购物助手") || name.includes("AI助手") || desc.includes("千问Agent")) {
+          return false;
+        }
+        return true;
+      });
+      if (d.model.length !== before) changed = true;
+    }
+    if (Array.isArray(d.dataProtocols)) {
+      const before = d.dataProtocols.length;
+      d.dataProtocols = d.dataProtocols.filter((p) => {
+        const txt = collectText(p, 600);
+        if (txt.includes("1770349410617") || txt.includes("20441") || txt.includes("AI购物助手") || txt.includes("AI助手")) {
+          return false;
+        }
+        return true;
+      });
+      if (d.dataProtocols.length !== before) changed = true;
+    }
+    if (d.serverStatus && typeof d.serverStatus.platformCrowdConfig === "string") {
+      try {
+        const cfg = JSON.parse(d.serverStatus.platformCrowdConfig);
+        if (cfg && Array.isArray(cfg.skeleton)) {
+          const before = cfg.skeleton.length;
+          cfg.skeleton = cfg.skeleton.filter((sk) => {
+            const t = collectText(sk, 400);
+            return !(t.includes("AI助手") || t.includes("AI购物助手") || t.includes("20441"));
+          });
+          if (cfg.skeleton.length !== before) {
+            d.serverStatus.platformCrowdConfig = JSON.stringify(cfg);
             changed = true;
           }
-          for (const k in obj) {
-            if (obj[k] && typeof obj[k] === "object") stripFloat(obj[k], depth + 1);
-          }
         }
-        stripFloat(root, 0);
-        return changed;
-      })) return;
+      } catch (_) {}
     }
+    return changed;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
+    if (rawBody.includes("detail3FloatView")) {
+      if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
+        const out = handleSSEBody(rawBody, purifyDetailJson);
+        if (out) { $done({ body: out }); return; }
+      } else {
+        if (processSingleJson(purifyDetailJson)) return;
+      }
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("waimai-guide.ele.me/gw/mtop.alsc.")) {
+    if (processSingleJson(purifyFlashBuyJson)) return;
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.bentley.plugin.account.batch") ||
+      lowerUrl.includes("mtop.taobao.wireless.amp.imba.sync.rebase") ||
+      lowerUrl.includes("mtop.taobao.alimp.bentley.msg.deliver")) {
+    if (processSingleJson(purifyMessagesJson)) return;
     $done({});
     return;
   }
