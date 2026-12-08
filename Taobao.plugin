@@ -1,8 +1,10 @@
 #!name = 淘宝去广告
-#!desc = 阻断 AMDC HTTPDNS、QUIC 与 443 非 HTTPS 私有长连接（TNet/SPDY）逼回标准 HTTPS MitM，精准去除首页弹窗、搜索框热词、直播/秒杀宫格、消费券横幅与底条、购物车猜你喜欢、搜索页猜你想搜与榜单、「我的淘宝」红包条/芭芭农场/双12领券中心/猜你喜欢与社区广场。
+#!desc = 移除首页弹窗、搜索框热词、直播/秒杀宫格、消费券横幅与底条、购物车底部猜你喜欢、搜索页猜你想搜与榜单、「我的淘宝」红包条/芭芭农场/双12领券中心/猜你喜欢与社区广场。
 #!author = 杏九
-#!loon_version = 3.5.4(1025)
 #!tag = 去广告
+#!icon = https://i.ibb.co/n81whTFV/IMG-1502.png
+#!loon_version = 3.5.4(1025)
+
 
 [Argument]
 hide_home_icon_bar = switch,true,tag=首页隐藏金刚区图标栏,desc=开启后移除首页「新人特惠 / 淘宝秒杀 / 领淘金币 / 阿里拍卖」图标栏
