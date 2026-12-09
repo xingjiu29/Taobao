@@ -50,6 +50,43 @@
   }
 
   if (lowerUrl.includes("/amdc/mobiledispatch")) {
+    const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    function b64DecodeUtf8(b64) {
+      const clean = b64.replace(/[^A-Za-z0-9+/=]/g, "");
+      const bytes = [];
+      for (let i = 0; i < clean.length; i += 4) {
+        const c1 = B64_CHARS.indexOf(clean[i]);
+        const c2 = B64_CHARS.indexOf(clean[i + 1]);
+        const c3 = clean[i + 2] === "=" ? -1 : B64_CHARS.indexOf(clean[i + 2]);
+        const c4 = clean[i + 3] === "=" ? -1 : B64_CHARS.indexOf(clean[i + 3]);
+        if (c1 < 0 || c2 < 0) break;
+        bytes.push((c1 << 2) | (c2 >> 4));
+        if (c3 >= 0) bytes.push(((c2 & 15) << 4) | (c3 >> 2));
+        if (c4 >= 0) bytes.push(((c3 & 3) << 6) | c4);
+      }
+      let out = "";
+      for (let i = 0; i < bytes.length; i++) {
+        out += "%" + ("00" + bytes[i].toString(16)).slice(-2);
+      }
+      return decodeURIComponent(out);
+    }
+    function b64EncodeUtf8(str) {
+      const utf8 = unescape(encodeURIComponent(str));
+      let out = "";
+      for (let i = 0; i < utf8.length; i += 3) {
+        const b1 = utf8.charCodeAt(i);
+        const has2 = i + 1 < utf8.length;
+        const has3 = i + 2 < utf8.length;
+        const b2 = has2 ? utf8.charCodeAt(i + 1) : 0;
+        const b3 = has3 ? utf8.charCodeAt(i + 2) : 0;
+        out += B64_CHARS[b1 >> 2];
+        out += B64_CHARS[((b1 & 3) << 4) | (b2 >> 4)];
+        out += has2 ? B64_CHARS[((b2 & 15) << 2) | (b3 >> 6)] : "=";
+        out += has3 ? B64_CHARS[b3 & 63] : "=";
+      }
+      return out;
+    }
+
     const MITM_HOSTS = new Set([
       "acs.m.taobao.com",
       "guide-acs.m.taobao.com",
@@ -58,7 +95,14 @@
       "poplayer.template.alibaba.com",
     ]);
     try {
-      const root = JSON.parse($response.body);
+      const raw = String($response.body).trim();
+      let isBase64 = false;
+      let jsonStr = raw;
+      if (!raw.startsWith("{")) {
+        jsonStr = b64DecodeUtf8(raw);
+        isBase64 = true;
+      }
+      const root = JSON.parse(jsonStr);
       if (root && Array.isArray(root.dns)) {
         let changed = false;
         for (let i = 0; i < root.dns.length; i++) {
@@ -66,20 +110,26 @@
           if (!item || typeof item !== "object") continue;
           const host = String(item.host || "").toLowerCase();
           if (MITM_HOSTS.has(host)) {
+            item.servers = [];
             item.aisles = [];
             item.ips = [];
+            item.clear = true;
+            item.safeAisles = "https";
             if (Array.isArray(item.strategies)) item.strategies = [];
-            if (typeof item.ttl === "number" && item.ttl < 1800) item.ttl = 1800;
+            item.ttl = Math.max(Number(item.ttl) || 0, 3600);
             changed = true;
           }
         }
         if (changed) {
-          $done({ body: JSON.stringify(root) });
+          const nextJson = JSON.stringify(root);
+          $done({ body: isBase64 ? b64EncodeUtf8(nextJson) : nextJson });
           return;
         }
+        $done({});
+        return;
       }
     } catch (_) {}
-    $done({});
+    $done({ body: "" });
     return;
   }
 
