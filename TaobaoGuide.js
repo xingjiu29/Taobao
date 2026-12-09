@@ -158,6 +158,24 @@
     return out;
   }
 
+  function stripStructureKeys(node, removedSet) {
+    if (!node || removedSet.size === 0) return node;
+    if (Array.isArray(node)) {
+      return node
+        .filter((el) => !(typeof el === "string" && removedSet.has(el)))
+        .map((el) => stripStructureKeys(el, removedSet));
+    }
+    if (typeof node === "object") {
+      const res = {};
+      for (const k in node) {
+        if (removedSet.has(k)) continue;
+        res[k] = stripStructureKeys(node[k], removedSet);
+      }
+      return res;
+    }
+    return node;
+  }
+
   function shouldHideCategoryTab(tab) {
     if (!tab || typeof tab !== "object") return false;
     const tid = String(tab.tabId || "").toLowerCase();
@@ -395,6 +413,142 @@
     return changed;
   }
 
+  function cleanFlashBuySearch(obj, depth) {
+    if (!obj || depth > 7 || typeof obj !== "object") return false;
+    let changed = false;
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        if (cleanFlashBuySearch(obj[i], depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    if (typeof obj.searchText === "string" && typeof obj.showText === "string" && obj.showText.length > 0) {
+      obj.searchText = "";
+      obj.showText = "";
+      changed = true;
+    }
+    for (const k in obj) {
+      if (obj[k] && typeof obj[k] === "object") {
+        if (cleanFlashBuySearch(obj[k], depth + 1)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function purifyFlashBuyJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    const compMap = (d.data && typeof d.data === "object") ? d.data : null;
+    if (compMap) {
+      const removed = new Set();
+      for (const k of Object.keys(compMap)) {
+        const lk = k.toLowerCase();
+        if (lk.includes("search") || lk.includes("header")) {
+          if (cleanFlashBuySearch(compMap[k], 0)) changed = true;
+          continue;
+        }
+        if (lk === "miniapp_xsd_kingkong_new" || lk.includes("kingkong") || lk.includes("filter") || lk.includes("tab")) continue;
+        if (lk === "frontend_float_template" || lk === "miniapp_xsd_super_subsidy_new" ||
+            lk === "channel_banner_scene" || lk.includes("float_template") ||
+            lk.includes("super_subsidy") || lk.includes("lowprice") || lk.includes("low_price") ||
+            lk.includes("popup") || lk.includes("pop_banner") || (lk.includes("banner") && !lk.includes("shop"))) {
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+          continue;
+        }
+        if (lk.includes("shop_list") && compMap[k] && compMap[k].fields && Array.isArray(compMap[k].fields.list)) {
+          const list = compMap[k].fields.list;
+          const before = list.length;
+          compMap[k].fields.list = list.filter((item) => {
+            const it = collectText(item, 500);
+            if (it.includes("天天抽15元") || it.includes("免单红包") || it.includes("考试季") || it.includes("超低价精选")) return false;
+            return true;
+          });
+          if (compMap[k].fields.list.length !== before) changed = true;
+          continue;
+        }
+        const txt = collectText(compMap[k], 700);
+        if (txt.includes("起送") && txt.includes("月售")) continue;
+        if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
+            txt.includes("超低价精选") || txt.includes("换季感冒") || txt.includes("流感发烧") ||
+            txt.includes("领流感守护券") || (txt.includes("爆品团") && txt.includes("免凑单"))) {
+          delete compMap[k];
+          removed.add(k);
+          changed = true;
+        }
+      }
+      if (removed.size > 0 && d.hierarchy && d.hierarchy.structure) {
+        d.hierarchy.structure = stripStructureKeys(d.hierarchy.structure, removed);
+      }
+    }
+    if (Array.isArray(d.sections)) {
+      const before = d.sections.length;
+      d.sections = d.sections.filter((sec) => {
+        const txt = collectText(sec, 600);
+        if (txt.includes("起送") && txt.includes("月售")) return true;
+        if (txt.includes("今日免单") || txt.includes("天天抽15元") || txt.includes("免单红包") ||
+            txt.includes("超低价精选") || txt.includes("换季感冒") || txt.includes("流感发烧") ||
+            (txt.includes("爆品团") && txt.includes("免凑单"))) {
+          return false;
+        }
+        return true;
+      });
+      if (d.sections.length !== before) changed = true;
+    }
+    return changed;
+  }
+
+  function purifyMessagesJson(root) {
+    if (!root || !root.data || typeof root.data !== "object") return false;
+    let changed = false;
+    const d = root.data;
+    if (Array.isArray(d.model)) {
+      const before = d.model.length;
+      d.model = d.model.filter((m) => {
+        if (!m || typeof m !== "object") return true;
+        const name = String(m.name || "");
+        const desc = String(m.description || "");
+        const oriId = String(m.oriId || "");
+        const bt = String(m.bizType || "");
+        if (oriId === "1770349410617" || bt === "20441" || name.includes("AI购物助手") || name.includes("AI助手") || desc.includes("千问Agent")) {
+          return false;
+        }
+        return true;
+      });
+      if (d.model.length !== before) changed = true;
+    }
+    if (Array.isArray(d.dataProtocols)) {
+      const before = d.dataProtocols.length;
+      d.dataProtocols = d.dataProtocols.filter((p) => {
+        const txt = collectText(p, 600);
+        if (txt.includes("1770349410617") || txt.includes("20441") || txt.includes("AI购物助手") || txt.includes("AI助手")) {
+          return false;
+        }
+        return true;
+      });
+      if (d.dataProtocols.length !== before) changed = true;
+    }
+    if (d.serverStatus && typeof d.serverStatus.platformCrowdConfig === "string") {
+      try {
+        const cfg = JSON.parse(d.serverStatus.platformCrowdConfig);
+        if (cfg && Array.isArray(cfg.skeleton)) {
+          const before = cfg.skeleton.length;
+          cfg.skeleton = cfg.skeleton.filter((sk) => {
+            const t = collectText(sk, 400);
+            return !(t.includes("AI助手") || t.includes("AI购物助手") || t.includes("20441"));
+          });
+          if (cfg.skeleton.length !== before) {
+            d.serverStatus.platformCrowdConfig = JSON.stringify(cfg);
+            changed = true;
+          }
+        }
+      } catch (_) {}
+    }
+    return changed;
+  }
+
   function handleSSEBody(bodyText, handler, quickFilter) {
     const lineSep = bodyText.includes("\r\n") ? "\r\n" : "\n";
     const blockSep = lineSep + lineSep;
@@ -552,6 +706,95 @@
                 if (c[br].sections.length !== before) changed = true;
               }
             }
+          }
+        }
+        return changed;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.relationrecommend.wirelessrecommend.recommend/2.0/")) {
+    if (rawBody.includes("hintq_rolling")) {
+      if (processSingleJson((root) => {
+        if (root && root.data && root.data.result && root.data.result.result && Array.isArray(root.data.result.result.hintq_rolling)) {
+          if (root.data.result.result.hintq_rolling.length > 0) {
+            root.data.result.result.hintq_rolling = [];
+            return true;
+          }
+        }
+        return false;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.relationrecommend.wirelessrecommend.recommend/1.0/")) {
+    if (rawBody.includes("searchdoor")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || !Array.isArray(root.data.result)) return false;
+        let changed = false;
+        for (const item of root.data.result) {
+          if (item && Array.isArray(item.searchdoor)) {
+            const before = item.searchdoor.length;
+            item.searchdoor = item.searchdoor.filter((sd) => {
+              const tt = String((sd && sd.tItemType) || "").toLowerCase();
+              return tt.includes("history");
+            });
+            if (item.searchdoor.length !== before) changed = true;
+          }
+        }
+        return changed;
+      })) return;
+    }
+    if (rawBody.includes("看了又看")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || typeof root.data !== "object") return false;
+        root.data.result = [];
+        root.data.data = {};
+        return true;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("waimai-guide.ele.me/gw/mtop.alsc.")) {
+    if (processSingleJson(purifyFlashBuyJson)) return;
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.bentley.plugin.account.batch") ||
+      lowerUrl.includes("mtop.taobao.wireless.amp.imba.sync.rebase") ||
+      lowerUrl.includes("mtop.taobao.alimp.bentley.msg.deliver")) {
+    if (processSingleJson(purifyMessagesJson)) return;
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("mtop.taobao.shot.resources.load")) {
+    if (rawBody.includes("newAdvertisingSlot") || rawBody.includes("购物清单") || rawBody.includes("赢666元红包")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || !root.data.value || typeof root.data.value !== "object") return false;
+        let changed = false;
+        for (const k of Object.keys(root.data.value)) {
+          const box = root.data.value[k];
+          if (!box || !Array.isArray(box.subContainerList)) continue;
+          for (let i = 0; i < box.subContainerList.length; i++) {
+            const sub = box.subContainerList[i];
+            if (!sub || !Array.isArray(sub.resourceList)) continue;
+            const before = sub.resourceList.length;
+            sub.resourceList = sub.resourceList.filter((r) => {
+              if (!r || typeof r !== "object") return true;
+              if (r.componentCode === "newAdvertisingSlot") return false;
+              const txt = collectText(r, 400);
+              if (txt.includes("购物清单") || txt.includes("赢666元红包")) return false;
+              return true;
+            });
+            if (sub.resourceList.length !== before) changed = true;
           }
         }
         return changed;
