@@ -24,6 +24,11 @@ tab_hide_muying = switch,true,tag=隐藏顶栏「母婴」,desc=开启后移除�
 mine_hide_coupon_card = switch,true,tag=我的淘宝隐藏「领券中心」,desc=开启后移除我的淘宝「领券中心」卡片，关闭即可恢复显示
 
 [Rule]
+AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,trade-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,waimai-guide.ele.me),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+
 AND,((DOMAIN,acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,guide-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,trade-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
@@ -60,6 +65,8 @@ DOMAIN-SUFFIX,tmall.com,DIRECT
 DOMAIN-SUFFIX,ele.me,DIRECT
 
 [Rewrite]
+^http:\/\/(?:amdc\.(?:m|wapa)\.taobao\.com|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?)\/amdc\/mobileDispatch\?.*appkey=21380790 header-replace Accept-Encoding gzip
+^http:\/\/(?:amdc\.(?:m|wapa)\.taobao\.com|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?)\/amdc\/mobileDispatch\?.*appkey=21380790 header-del available-dictionary Available-Dictionary x-zstd X-Zstd
 ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.(?:taobao\.(?:wireless\.home\.(?:newface\.(?:awesome|stream)\.(?:get|newget)|awesome\.(?:get|recommend|homepage\.recommend|update)|refresh)|reborn\.mclaren(?:\.(?:async|stream|pageback\.stream))?|mclaren\.menue\.(?:get|general\.view)|volvo\.mytaobao|detail\.data\.get|newbuy\.data\.(?:adjust|build)|bentley\.plugin\.account\.batch|wireless\.amp\.imba\.sync\.rebase|alimp\.bentley\.msg\.deliver)|relationrecommend\.(?:newfacerecommend\.recommend|wirelessrecommend\.recommend\/(?:1|2)\.0)|trade\.(?:(?:query|update)\.bag|order\.build))\/ header-replace Accept-Encoding gzip
 ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.(?:taobao\.(?:wireless\.home\.(?:newface\.(?:awesome|stream)\.(?:get|newget)|awesome\.(?:get|recommend|homepage\.recommend|update)|refresh)|reborn\.mclaren(?:\.(?:async|stream|pageback\.stream))?|mclaren\.menue\.(?:get|general\.view)|volvo\.mytaobao|detail\.data\.get|newbuy\.data\.(?:adjust|build)|bentley\.plugin\.account\.batch|wireless\.amp\.imba\.sync\.rebase|alimp\.bentley\.msg\.deliver)|relationrecommend\.(?:newfacerecommend\.recommend|wirelessrecommend\.recommend\/(?:1|2)\.0)|trade\.(?:(?:query|update)\.bag|order\.build))\/ header-del available-dictionary Available-Dictionary x-zstd X-Zstd
 ^https?:\/\/waimai-guide\.ele\.me\/gw\/mtop\.alsc\.(?:eleme\.miniapp\.(?:collection\.)?homepagev1(?:\.meishi)?|channel\.eat\.homepagev1|card\.carddatarecallfacade|newretail\.drug\.channelv1(?:\.collection)?)\/ header-replace Accept-Encoding gzip
@@ -92,4 +99,4 @@ http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\
 http-response ^https?:\/\/waimai-guide\.ele\.me\/gw\/mtop\.alsc\.(?:eleme\.miniapp\.(?:collection\.)?homepagev1(?:\.meishi)?|channel\.eat\.homepagev1|card\.carddatarecallfacade|newretail\.drug\.channelv1(?:\.collection)?)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=15, tag=淘宝闪购与买药精简
 
 [Mitm]
-hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, waimai-guide.ele.me, poplayer.template.alibaba.com
+hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, waimai-guide.ele.me, poplayer.template.al
