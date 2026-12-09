@@ -1124,5 +1124,34 @@
     return;
   }
 
+  if (lowerUrl.includes("mtop.taobao.shot.resources.load")) {
+    if (rawBody.includes("newAdvertisingSlot") || rawBody.includes("购物清单") || rawBody.includes("赢666元红包")) {
+      if (processSingleJson((root) => {
+        if (!root || !root.data || !root.data.value || typeof root.data.value !== "object") return false;
+        let changed = false;
+        for (const k of Object.keys(root.data.value)) {
+          const box = root.data.value[k];
+          if (!box || !Array.isArray(box.subContainerList)) continue;
+          for (let i = 0; i < box.subContainerList.length; i++) {
+            const sub = box.subContainerList[i];
+            if (!sub || !Array.isArray(sub.resourceList)) continue;
+            const before = sub.resourceList.length;
+            sub.resourceList = sub.resourceList.filter((r) => {
+              if (!r || typeof r !== "object") return true;
+              if (r.componentCode === "newAdvertisingSlot") return false;
+              const txt = collectText(r, 400);
+              if (txt.includes("购物清单") || txt.includes("赢666元红包")) return false;
+              return true;
+            });
+            if (sub.resourceList.length !== before) changed = true;
+          }
+        }
+        return changed;
+      })) return;
+    }
+    $done({});
+    return;
+  }
+
   $done({});
 })();
