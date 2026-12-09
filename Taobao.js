@@ -71,6 +71,8 @@
     "tab_hide_meizhuang",
     "tab_hide_huwai",
     "tab_hide_muying",
+    "tab_hide_qiche",
+    "tab_hide_yuanchandi",
     "mine_hide_coupon_card",
   ];
 
@@ -195,6 +197,8 @@
     if (CFG.tab_hide_meizhuang && (tid === "pindao_0006" || txt === "美妆")) return true;
     if (CFG.tab_hide_huwai && (tid === "pindao_0003" || txt === "户外")) return true;
     if (CFG.tab_hide_muying && (tid === "pindao_0007" || txt === "母婴")) return true;
+    if (CFG.tab_hide_qiche && (tid === "pindao_car" || txt === "汽车")) return true;
+    if (CFG.tab_hide_yuanchandi && (tid === "pindao_yuanchandi" || txt === "原产地")) return true;
     return false;
   }
 
