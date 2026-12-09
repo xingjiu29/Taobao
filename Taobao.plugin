@@ -5,7 +5,6 @@
 #!icon = https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/IMG_1502.png
 #!loon_version = 3.5.4(1025)
 
-
 [Argument]
 hide_home_icon_bar = switch,true,tag=首页隐藏金刚区图标栏,desc=开启后移除首页「新人特惠 / 淘宝秒杀 / 领淘金币 / 阿里拍卖」图标栏
 tab_hide_shangou = switch,true,tag=隐藏顶栏「闪购」,desc=开启后移除首页顶栏「闪购」频道
@@ -26,10 +25,11 @@ tab_hide_yuanchandi = switch,true,tag=隐藏顶栏「原产地」,desc=开启后
 mine_hide_coupon_card = switch,true,tag=我的淘宝隐藏「领券中心」,desc=开启后移除我的淘宝「领券中心」卡片，关闭即可恢复显示
 
 [Rule]
-AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
-AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
-AND,((DOMAIN,trade-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
-AND,((DOMAIN,waimai-guide.ele.me),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+# 注释掉非 HTTPS 443 嗅探拦截，避免 Loon 静默丢包触发淘宝 15s 超时；若个别页面漏去广告，仅取消对应域名的注释即可
+# AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+# AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+# AND,((DOMAIN,trade-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+# AND,((DOMAIN,waimai-guide.ele.me),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
 
 AND,((DOMAIN,acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,guide-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
@@ -92,4 +92,4 @@ http-response ^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\
 http-response ^https?:\/\/waimai-guide\.ele\.me\/gw\/mtop\.alsc\.(?:eleme\.miniapp\.(?:collection\.)?homepagev1(?:\.meishi)?|channel\.eat\.homepagev1|card\.carddatarecallfacade|newretail\.drug\.channelv1(?:\.collection)?)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=15, tag=淘宝闪购与买药精简
 
 [Mitm]
-hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, waimai-guide.ele.me, poplayer.template.alibaba.com
+hostname = acs.m.taobao.com, guide-acs.m.taobao.com, trade-acs.m.taobao.com, waimai-guide.ele.me, poplayer.template.alibaba.com, amdc.m.taobao.com, amdc.wapa.taobao.com
