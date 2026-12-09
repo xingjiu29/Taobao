@@ -24,6 +24,8 @@ tab_hide_muying = switch,true,tag=隐藏顶栏「母婴」,desc=开启后移除�
 [Rule]
 AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
 AND,((DOMAIN,guide-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 
 DOMAIN,amdc.m.taobao.com,DIRECT
 DOMAIN,amdc.wapa.taobao.com,DIRECT
