@@ -1,5 +1,84 @@
 (function () {
-  if (typeof $response === "undefined" || !$response || !$response.body) {
+  const isRequestPhase = typeof $response === "undefined" || !$response;
+  const url = ($request && $request.url) ? $request.url : "";
+  const lowerUrl = url.toLowerCase();
+
+  if (isRequestPhase) {
+    if (lowerUrl.includes("mtop.relationrecommend.newfacerecommend.recommend")) {
+      const reqBody = ($request && typeof $request.body === "string") ? $request.body : "";
+      let decoded = reqBody;
+      try {
+        if (decoded.includes("%")) decoded = decodeURIComponent(decoded);
+      } catch (_) {}
+      const nonHomeMatch = decoded.match(/recommend_(?:orderlist|orderdetail|pay_success|collection|cart|my_taobao|waitpay)[a-z0-9_]*/gi);
+      if (nonHomeMatch && nonHomeMatch.length > 0) {
+        const containers = {};
+        const seen = new Set();
+        for (let i = 0; i < nonHomeMatch.length; i++) {
+          const cid = nonHomeMatch[i];
+          if (seen.has(cid)) continue;
+          seen.add(cid);
+          containers[cid] = {
+            base: {
+              sections: [],
+              pageParams: { isLastPage: "y" },
+            },
+          };
+        }
+        $done({
+          response: {
+            status: 200,
+            headers: { "Content-Type": "application/json;charset=UTF-8" },
+            body: JSON.stringify({
+              api: "mtop.relationrecommend.newfacerecommend.recommend",
+              data: { containers },
+              ret: ["SUCCESS::调用成功"],
+              v: "1.0",
+            }),
+          },
+        });
+        return;
+      }
+    }
+    $done({});
+    return;
+  }
+
+  if (!$response.body) {
+    $done({});
+    return;
+  }
+
+  if (lowerUrl.includes("/amdc/mobiledispatch")) {
+    const MITM_HOSTS = new Set([
+      "acs.m.taobao.com",
+      "guide-acs.m.taobao.com",
+      "trade-acs.m.taobao.com",
+      "waimai-guide.ele.me",
+      "poplayer.template.alibaba.com",
+    ]);
+    try {
+      const root = JSON.parse($response.body);
+      if (root && Array.isArray(root.dns)) {
+        let changed = false;
+        for (let i = 0; i < root.dns.length; i++) {
+          const item = root.dns[i];
+          if (!item || typeof item !== "object") continue;
+          const host = String(item.host || "").toLowerCase();
+          if (MITM_HOSTS.has(host)) {
+            item.aisles = [];
+            item.ips = [];
+            if (Array.isArray(item.strategies)) item.strategies = [];
+            if (typeof item.ttl === "number" && item.ttl < 1800) item.ttl = 1800;
+            changed = true;
+          }
+        }
+        if (changed) {
+          $done({ body: JSON.stringify(root) });
+          return;
+        }
+      }
+    } catch (_) {}
     $done({});
     return;
   }
@@ -26,6 +105,7 @@
     "tab_hide_meizhuang",
     "tab_hide_huwai",
     "tab_hide_muying",
+    "mine_hide_coupon_card",
   ];
 
   function parseArgs() {
@@ -69,22 +149,24 @@
   }
 
   const CFG = parseArgs();
-  const url = ($request && $request.url) ? $request.url : "";
-  const lowerUrl = url.toLowerCase();
   const rawBody = $response.body;
 
   function utf8ByteLength(str) {
-    let bytes = 0;
-    for (let i = 0; i < str.length; i++) {
-      const c = str.charCodeAt(i);
-      if (c < 0x80) bytes += 1;
-      else if (c < 0x800) bytes += 2;
-      else if (c >= 0xd800 && c <= 0xdbff) {
-        bytes += 4;
-        i++;
-      } else bytes += 3;
+    try {
+      return unescape(encodeURIComponent(str)).length;
+    } catch (_) {
+      let bytes = 0;
+      for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        if (c < 0x80) bytes += 1;
+        else if (c < 0x800) bytes += 2;
+        else if (c >= 0xd800 && c <= 0xdbff) {
+          bytes += 4;
+          i++;
+        } else bytes += 3;
+      }
+      return bytes;
     }
-    return bytes;
   }
 
   function collectText(node, limit = 1600) {
@@ -372,7 +454,7 @@
     return (
       ln.includes("gameepoch") ||
       ln === "gamemodule" ||
-      ln.includes("couponcard") ||
+      (CFG.mine_hide_coupon_card && ln.includes("couponcard")) ||
       ln.includes("basementtip") ||
       ln.includes("recommend") ||
       ln.includes("guessyoulike") ||
@@ -456,6 +538,8 @@
         const lk = k.toLowerCase();
         const mod = hd[k];
 
+        if (!CFG.mine_hide_coupon_card && lk.includes("couponcard")) continue;
+
         if (isBlockedMineModuleName(k)) {
           delete hd[k];
           changed = true;
@@ -471,8 +555,8 @@
         if (txt.includes("我的订单") || txt.includes("待付款") || txt.includes("待收货")) continue;
         if (txt.includes("快递") && txt.includes("收藏") && txt.includes("足迹")) continue;
         if (txt.includes("游戏中心") || txt.includes("试用领取") || txt.includes("天天领现金") ||
-            txt.includes("芭芭农场") || txt.includes("成就中心") || txt.includes("领券中心") ||
-            txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("去领取") ||
+            txt.includes("芭芭农场") || txt.includes("成就中心") ||
+            (CFG.mine_hide_coupon_card && (txt.includes("领券中心") || txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("去领取"))) ||
             txt.includes("猜你喜欢") || txt.includes("社区广场")) {
           delete hd[k];
           changed = true;
@@ -493,10 +577,12 @@
       for (const k in d.data) {
         const lk = k.toLowerCase();
         if (lk.includes("order") || lk.includes("header") || lk.includes("user") || lk.includes("tool")) continue;
+        if (!CFG.mine_hide_coupon_card && lk.includes("couponcard")) continue;
         const txt = collectText(d.data[k], 700);
         if (isBlockedMineModuleName(k) || txt.includes("游戏中心") || txt.includes("试用领取") ||
-            txt.includes("芭芭农场") || txt.includes("领券中心") ||
-            txt.includes("店铺优惠券") || txt.includes("百亿补贴红包") || txt.includes("消费券待使用") ||
+            txt.includes("芭芭农场") ||
+            (CFG.mine_hide_coupon_card && (txt.includes("领券中心") || txt.includes("店铺优惠券") || txt.includes("百亿补贴红包"))) ||
+            txt.includes("消费券待使用") ||
             txt.includes("猜你喜欢") || txt.includes("社区广场")) {
           delete d.data[k];
           removed.add(k);
@@ -1031,7 +1117,13 @@
   }
 
   if (lowerUrl.includes("mtop.taobao.detail.data.get")) {
-    const hasDetailJunk = (s) => s.includes("detail3FloatView") || s.includes("DetailSP") || s.includes("itemAddCartPopulation") || s.includes("skuNewUsp");
+    const hasDetailJunk = (s) =>
+      s.includes("detail3FloatView") ||
+      s.includes('"bizChannel":"DetailSP"') ||
+      s.includes('"type":"itemAddCartPopulation"') ||
+      s.includes("skuNewUsp") ||
+      s.includes("carousel_overlay") ||
+      s.includes("close_retention_bubble");
     if (hasDetailJunk(rawBody)) {
       if (rawBody.startsWith("id:") || rawBody.includes("\nevent:") || rawBody.includes("\r\nevent:")) {
         const out = handleSSEBody(rawBody, purifyDetailJson, hasDetailJunk);
