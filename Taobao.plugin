@@ -44,11 +44,7 @@ DOMAIN,mtl.alibaba-inc.com,REJECT
 [Rewrite]
 request if ${url} ~= /^https?:\/\/(?:amdc\.(?:m|wapa)\.taobao\.com|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?)\/amdc\/mobileDispatch\?.*appkey=21380790/ then reject
 
-request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then header_replace("Accept-Encoding", "gzip")
-request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then header_del("available-dictionary")
-request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then header_del("Available-Dictionary")
-request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then header_del("x-zstd")
-request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then header_del("X-Zstd")
+request if ${url} ~= /^https?:\/\/(?:(?:acs|guide-acs|trade-acs)\.m\.taobao\.com|waimai-guide\.ele\.me)\/gw\/mtop\.(?:taobao\.(?!idle)|(?:tmall|alibaba|relationrecommend|trade|cainiao|cnmd|cnt|com\.cainiao|alsc|guge)\.)/ then request.header.set("Accept-Encoding", "gzip") | request.header.del("available-dictionary") | request.header.del("Available-Dictionary") | request.header.del("x-zstd") | request.header.del("X-Zstd")
 
 request if ${url} ~= /^https?:\/\/poplayer\.template\.alibaba\.com\// then reject_dict(200)
 request if ${url} ~= /^https?:\/\/(?:acs|guide-acs|trade-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.splash\.awesome\.get\// then reject_dict(200)
