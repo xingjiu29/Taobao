@@ -2,28 +2,35 @@
 
   function stripFeedAds(root) {
     let removed = 0;
+    const AD_TAG = /bizName:quanzhantui_ad|"isShowAdTag"\s*:\s*"true"|"isAd"\s*:\s*true/;
+    function isAdItem(el) {
+      try {
+        const ext = el.ext || {};
+        const rcp = String(ext.realtimeClickParam || "");
+        if (rcp.indexOf("bizName:quanzhantui_ad") >= 0) return true;
+        let txt = JSON.stringify(el);
+        if (txt.length > 60000) return false;
+        txt = txt.replace(/\\+/g, "");
+        return AD_TAG.test(txt);
+      } catch (e) {
+        return false;
+      }
+    }
     (function walk(o, depth) {
       if (!o || typeof o !== "object" || depth > 9) return;
       if (Array.isArray(o)) {
         for (let i = o.length - 1; i >= 0; i--) {
           const el = o[i];
-          if (el && typeof el === "object") {
-            let txt = "";
-            try { txt = JSON.stringify(el); } catch (e) { txt = ""; }
-            if (txt && txt.length < 30000) {
-              const flat = txt.replace(/\\+/g, "");
-              if (/\"isAd\"\s*:\s*true/.test(flat)) {
-                o.splice(i, 1);
-                removed++;
-                continue;
-              }
-            }
+          if (el && typeof el === "object" && isAdItem(el)) {
+            o.splice(i, 1);
+            removed++;
+            continue;
           }
           walk(el, depth + 1);
         }
         return;
       }
-      for (const k in o) walk(o[k], depth + 1);
+      for (const kk in o) walk(o[kk], depth + 1);
     })(root, 0);
     return removed;
   }
