@@ -35,8 +35,6 @@ AND,((DOMAIN,guide-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,trade-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,waimai-guide.ele.me),(PROTOCOL,QUIC)),REJECT
 
-DOMAIN,amdc.m.taobao.com,DIRECT
-DOMAIN,amdc.wapa.taobao.com,DIRECT
 DOMAIN,atoken.m.taobao.com,DIRECT
 DOMAIN,ossgw.alicdn.com,DIRECT
 DOMAIN,hudong.alicdn.com,DIRECT
@@ -56,11 +54,6 @@ DOMAIN,h-adashx.ut.taobao.com,REJECT
 DOMAIN,adashbc.ut.taobao.com,REJECT
 DOMAIN,adashxgc.ut.taobao.com,REJECT
 DOMAIN,mtl.alibaba-inc.com,REJECT
-
-DOMAIN-SUFFIX,alicdn.com,DIRECT
-DOMAIN-SUFFIX,taobao.com,DIRECT
-DOMAIN-SUFFIX,tmall.com,DIRECT
-DOMAIN-SUFFIX,ele.me,DIRECT
 
 [Rewrite]
 ^https?:\/\/(?:amdc\.(?:m|wapa)\.taobao\.com|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?)\/amdc\/mobileDispatch\?.*appkey=21380790 reject
