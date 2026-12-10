@@ -1,5 +1,68 @@
 (function () {
 
+  const BLOCK_IMG_IDS = [
+    "O1CN01XiFCojoDqHJ2ulb4"
+  ];
+
+  function stripByImageId(root) {
+    let removed = 0;
+    function hit(el) {
+      try {
+        const txt = JSON.stringify(el);
+        if (txt.length > 80000) return false;
+        for (let i = 0; i < BLOCK_IMG_IDS.length; i++) {
+          if (txt.indexOf(BLOCK_IMG_IDS[i]) >= 0) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    (function walk(o, depth) {
+      if (!o || typeof o !== "object" || depth > 11) return;
+      if (Array.isArray(o)) {
+        for (let i = o.length - 1; i >= 0; i--) {
+          const el = o[i];
+          if (el && typeof el === "object" && hit(el)) { o.splice(i, 1); removed++; continue; }
+          walk(el, depth + 1);
+        }
+        return;
+      }
+      for (const k in o) walk(o[k], depth + 1);
+    })(root, 0);
+    return removed;
+  }
+
+
+  function stripTitledItems(root, blocked) {
+    let removed = 0;
+    function titleOf(el) {
+      try {
+        if (el.smartContent && typeof el.smartContent === "object" && typeof el.smartContent.title === "string") return el.smartContent.title;
+        if (typeof el.title === "string") return el.title;
+        if (el["0"] && typeof el["0"] === "object" && typeof el["0"].title === "string") return el["0"].title;
+      } catch (e) {}
+      return "";
+    }
+    (function walk(o, depth) {
+      if (!o || typeof o !== "object" || depth > 12) return;
+      if (Array.isArray(o)) {
+        for (let i = o.length - 1; i >= 0; i--) {
+          const el = o[i];
+          if (el && typeof el === "object") {
+            const t = titleOf(el);
+            if (t && blocked.indexOf(t) >= 0) { o.splice(i, 1); removed++; continue; }
+          }
+          walk(el, depth + 1);
+        }
+        return;
+      }
+      for (const k in o) walk(o[k], depth + 1);
+    })(root, 0);
+    return removed;
+  }
+
+  const BLOCK_ICON_TITLES = ["神店榜", "TopPicks", "Top Picks", "淘金币", "飞猪旅行", "物流中心", "看短剧", "AI陪你逛", "Bonus", "短剧", "淘宝秒杀", "淘宝直播", "大牌补贴", "淘工厂", "芭芭农场"];
+
+
   function stripFeedAds(root) {
     let removed = 0;
     const AD_TAG = /bizName:quanzhantui_ad|"isShowAdTag"\s*:\s*"true"|"isAd"\s*:\s*true/;
@@ -8,6 +71,8 @@
         const ext = el.ext || {};
         const rcp = String(ext.realtimeClickParam || "");
         if (rcp.indexOf("bizName:quanzhantui_ad") >= 0) return true;
+        if (rcp.indexOf("bizName:zhuanti") >= 0) return true;
+        if (/超级品牌日|品牌超级会员日|超级会员日|品牌联合活动/.test(rcp)) return true;
         let txt = JSON.stringify(el);
         if (txt.length > 60000) return false;
         txt = txt.replace(/\\+/g, "");
@@ -377,6 +442,8 @@
   }
 
   function purifyHomeJson(root) {
+    stripByImageId(root);
+    stripTitledItems(root, BLOCK_ICON_TITLES);
     stripFeedAds(root);
     let changed = false;
     const hasNewDetail = rawBody.includes("newdetail.taobao.com");
@@ -496,6 +563,8 @@
   }
 
   function purifyMineJson(root) {
+    stripByImageId(root);
+    stripTitledItems(root, BLOCK_ICON_TITLES);
     if (!root || !root.data || typeof root.data !== "object") return false;
     let changed = false;
     const d = root.data;
