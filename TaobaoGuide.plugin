@@ -64,6 +64,7 @@ http-response ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.w
 http-response ^https?:\/\/waimai-guide\.ele\.me\/gw\/mtop\.alsc\.(?:eleme\.miniapp\.(?:collection\.)?homepagev1(?:\.meishi)?|channel\.eat\.homepagev1|card\.carddatarecallfacade|newretail\.drug\.channelv1(?:\.collection)?)\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=15, tag=淘宝闪购与买药精简
 http-response ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/mtop\.relationrecommend\.wirelessrecommend\.recommend\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, tag=淘宝搜索精简
 http-response ^https?:\/\/guide-acs\.m\.taobao\.com\/gw\/mtop\.guge\.guangguang\.redpoint\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/Taobao.js, requires-body=true, timeout=10, tag=淘宝逛逛配置
+http-response ^https?:\/\/guide-acs\.m\.taobao\.com\/gw\/mtop\.guge\.guangguang\.redpoint\/ script-path=https://raw.githubusercontent.com/xingjiu29/Taobao/refs/heads/main/TaobaoBadge.js, requires-body=true, binary-body-mode=false, timeout=10, tag=淘宝视频角标
 
 [Mitm]
 hostname = acs.m.taobao.com, guide-acs.m.taobao.com, waimai-guide.ele.me, poplayer.template.alibaba.com
