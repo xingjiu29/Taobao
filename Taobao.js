@@ -75,6 +75,7 @@
     "tab_hide_qiche",
     "tab_hide_yuanchandi",
      "tab_hide_shepin",
+    "tab_hide_chaowan",
     "mine_hide_coupon_card",
   ];
 
@@ -202,6 +203,7 @@
     if (CFG.tab_hide_qiche && (tid === "pindao_car" || txt === "汽车")) return true;
     if (CFG.tab_hide_yuanchandi && (tid === "pindao_yuanchandi" || txt === "原产地")) return true;
     if (CFG.tab_hide_shepin && (tid === "pindao_luxury" || txt === "奢品")) return true;
+    if (CFG.tab_hide_chaowan && (tid === "pindao_chaowan" || txt === "潮玩")) return true;
     return false;
   }
 
