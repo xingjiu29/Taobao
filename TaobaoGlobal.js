@@ -92,26 +92,12 @@ function trim(root) {
   return removed;
 }
 
-/* ============================================================
-   新增：整块模块移除（不再提供开关，默认全部生效）
-   1) 首页大促横幅 bigsales
-   2) 首页 淘宝秒杀/爆品/直播/补贴/大家都在搜 newbox
-   3) 首页图标行 icon_convert_slide_*
-   4) 首页顶栏频道行（只留 推荐/关注）
-   5) 搜索框滚动热词
-   6) 我的淘宝 12.12 横卡 promotionCardModule*
-   7) 我的淘宝 图标行 appModule*
-   ============================================================ */
-
 function isIntlSection(sec) {
   var t = "";
   try { t = String((sec && sec.template && sec.template.name) || "").toLowerCase(); } catch (e) {}
   return t.indexOf("homeintl") >= 0 || t.indexOf("_intl") >= 0;
 }
 
-/* 站点判断：淘宝请求头里 x-region-channel / x-app-i18n 会带 GLOBAL 或 CHINA
-   拿得到且不是 GLOBAL 就认为是国内版，直接跳过所有新增清理；
-   两个头都拿不到时才按 GLOBAL 处理（保证海外用户不被误伤） */
 function hdrValue(name) {
   var h = ($request && $request.headers) || {};
   for (var k in h) {
@@ -301,7 +287,6 @@ if (!j || typeof j !== "object") {
 
   console.log("TAOBAO_TRIM removed=" + n + "+" + n2 + " url=" + url.slice(0, 60));
 
-  /* 回写方式与原版保持一致：无论是否改动都重新序列化（原版就是这么做的） */
   var outStr = JSON.stringify(j);
   for (var L = 0; L < layers; L++) {
     outStr = b64enc(strToBytes(outStr));
