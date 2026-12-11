@@ -122,15 +122,20 @@
   const CFG = parseArgs();
 
   function hdrValue(name) {
-    const h = ($request && $request.headers) || {};
+    const h = (typeof $request !== "undefined" && $request && $request.headers) || {};
     for (const k in h) {
       if (String(k).toLowerCase() === name) return String(h[k] || "");
     }
     return "";
   }
-  const REGION = hdrValue("x-region-channel").toUpperCase();
-  const I18N = hdrValue("x-app-i18n").toUpperCase();
-  const IS_GLOBAL_SITE = REGION.indexOf("GLOBAL") >= 0 || I18N.indexOf("GLOBAL") >= 0;
+  let IS_GLOBAL_SITE = false;
+  try {
+    const REGION = hdrValue("x-region-channel").toUpperCase();
+    const I18N = hdrValue("x-app-i18n").toUpperCase();
+    IS_GLOBAL_SITE = REGION.indexOf("GLOBAL") >= 0 || I18N.indexOf("GLOBAL") >= 0;
+  } catch (e) {
+    IS_GLOBAL_SITE = false;
+  }
   const rawBody = $response.body;
 
   function utf8ByteLength(str) {
@@ -469,14 +474,13 @@
           for (let i = 0; i < b.sections.length; i++) {
             const sec = b.sections[i];
             const bc = String((sec && sec.sectionBizCode) || "").toLowerCase();
-            const intlSec = IS_GLOBAL_SITE && isIntlSection(sec);
+            let intlSec = false;
+            try { intlSec = IS_GLOBAL_SITE && isIntlSection(sec); } catch (e) { intlSec = false; }
             if (intlSec && (bc === "bigsales" || bc.indexOf("bigsales") === 0)) {
-              console.log("TC_TRIM bigsales");
               changed = true;
               continue;
             }
             if (intlSec && (bc === "newbox" || bc.indexOf("newbox") === 0)) {
-              console.log("TC_TRIM newbox");
               changed = true;
               continue;
             }
@@ -486,7 +490,6 @@
                 bc.indexOf("icon_slider") >= 0 ||
                 bc.indexOf("slider_icons") >= 0)
             ) {
-              console.log("TC_TRIM icon_row");
               changed = true;
               continue;
             }
@@ -498,8 +501,10 @@
             if (bc === "dxsearchbar" || bc.includes("searchbar")) {
               if (cleanDXSearchBar(sec)) changed = true;
               if (intlSec) {
-                if (cleanIntlTabBar(sec)) changed = true;
-                if (cleanIntlSearchBar(sec)) changed = true;
+                try {
+                  if (cleanIntlTabBar(sec)) changed = true;
+                  if (cleanIntlSearchBar(sec)) changed = true;
+                } catch (e) {}
               }
               next.push(sec);
               continue;
@@ -664,16 +669,17 @@
         const lk = k.toLowerCase();
         if (lk.includes("order") || lk.includes("header") || lk.includes("user") || lk.includes("tool")) continue;
         if (!CFG.mine_hide_coupon_card && lk.includes("couponcard")) continue;
-        if (
-          IS_GLOBAL_SITE &&
-          (lk.indexOf("promotioncardmodule") === 0 || lk.indexOf("appmodule") === 0)
-        ) {
-          delete d.data[k];
-          removed.add(k);
-          changed = true;
-          console.log("TC_TRIM " + k);
-          continue;
-        }
+        try {
+          if (
+            IS_GLOBAL_SITE &&
+            (lk.indexOf("promotioncardmodule") === 0 || lk.indexOf("appmodule") === 0)
+          ) {
+            delete d.data[k];
+            removed.add(k);
+            changed = true;
+            continue;
+          }
+        } catch (e) {}
         const txt = collectText(d.data[k], 700);
         if (isBlockedMineModuleName(k) || txt.includes("游戏中心") || txt.includes("试用领取") ||
             txt.includes("芭芭农场") ||
