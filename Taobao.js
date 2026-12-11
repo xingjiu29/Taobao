@@ -57,7 +57,7 @@
     return s === "true" || s === "1" || s === "yes" || s === "on";
   };
 
-  const ARG_KEYS = [
+ const ARG_KEYS = [
     "hide_home_icon_bar",
     "tab_hide_shangou",
     "tab_hide_guobu",
