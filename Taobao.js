@@ -1187,6 +1187,15 @@
               f[ak] = f[ak].filter((item) => {
                 const it = collectText(item, 700);
                 if (it.includes("天天抽15元") || it.includes("免单红包") || it.includes("考试季") || it.includes("超低价精选")) return false;
+                const ibc = String((item && item.bizCode) || "").toLowerCase();
+                if (ibc === "banner" || ibc.includes("recommend_banner")) return false;
+                const cl = item && item.fields && item.fields.contentList;
+                if (Array.isArray(cl)) {
+                  for (const c of cl) {
+                    if (c && c.feedbackDTO &&
+                        String(c.feedbackDTO.spaceCode || "").toUpperCase() === "ALSC_ELEINDEX_RECOMMEND_BANNER") return false;
+                  }
+                }
                 const selfs = item && item.Self;
                 if (Array.isArray(selfs)) {
                   let banner = false;
