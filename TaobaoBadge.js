@@ -45,11 +45,9 @@ function bodyToString(b) {
   return String(b);
 }
 
-var url = $request.url;
 var raw = bodyToString($response.body);
 var layers = 0;
 var text = raw;
-
 while (layers < 3 && text.charAt(0) !== "{") {
   var next = toStr(b64dec(text));
   if (!next || next === text) break;
@@ -67,15 +65,16 @@ try {
 
 var d = j.data;
 if (d && typeof d === "object") {
-  var isVideoTab = d.bottomTabType === "video" || d.displayVideoIcon === "true";
-  if (isVideoTab) {
-    delete d.topRight;
-    delete d.picUrl;
-    delete d.iconStreams;
-    d.displayVideoIcon = "false";
-    d.liveAnimation = "false";
-    d.live = "false";
-  }
+  // Remove the video/drama tab promo cover and red badge.
+  // Newer builds send picUrl/iconStreams even when bottomTabType is "drama".
+  delete d.topRight;
+  delete d.picUrl;
+  delete d.iconStreams;
+  delete d.recReasonPic;
+  delete d.recReason;
+  d.displayVideoIcon = "false";
+  d.liveAnimation = "false";
+  d.live = "false";
 }
 
 var outStr = JSON.stringify(j);
