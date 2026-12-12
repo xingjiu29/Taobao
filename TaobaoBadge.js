@@ -65,16 +65,24 @@ try {
 
 var d = j.data;
 if (d && typeof d === "object") {
-  // Remove the video/drama tab promo cover and red badge.
-  // Newer builds send picUrl/iconStreams even when bottomTabType is "drama".
-  delete d.topRight;
-  delete d.picUrl;
-  delete d.iconStreams;
-  delete d.recReasonPic;
-  delete d.recReason;
+  // Hard-reset the video/drama tab icon. Use explicit empty values instead of
+  // delete: some Taobao builds treat a missing field as "keep the cached icon",
+  // while an empty value tells them to drop the promotional cover.
+  d.picUrl = "";
+  d.iconStreams = "[]";
+  d.topRight = {};
+  d.recReason = "";
+  d.recReasonPic = "";
   d.displayVideoIcon = "false";
   d.liveAnimation = "false";
   d.live = "false";
+  d.admissibleTriggers = [];
+  if (Object.prototype.toString.call(d.topTabConfigs) === "[object Array]") {
+    for (var ti = 0; ti < d.topTabConfigs.length; ti++) {
+      var tab = d.topTabConfigs[ti];
+      if (tab && tab.options && tab.options.badge) tab.options.badge = {};
+    }
+  }
 }
 
 var outStr = JSON.stringify(j);
