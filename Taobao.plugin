@@ -33,6 +33,8 @@ tab_hide_unknown = switch, true, tag = 首页-顶栏-未知新频道, desc = 白
 mine_hide_coupon_card = switch, true, tag = 我的-领券中心, desc = 隐藏我的淘宝「领券中心」卡片
 
 [Rule]
+IP-CIDR,59.82.122.38/32,DIRECT,no-resolve
+IP-CIDR,106.11.226.194/32,DIRECT,no-resolve
 AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
 AND,((DOMAIN,acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
 AND,((DOMAIN,poplayer.template.alibaba.com),(PROTOCOL,QUIC)),REJECT
